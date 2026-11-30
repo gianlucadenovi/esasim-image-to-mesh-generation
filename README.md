@@ -10,7 +10,7 @@
 
 **Photos in, 3D meshes out: one photo per mesh, or up to four views of one object fused into a single mesh, made on your own NVIDIA GPU by open models.**
 
-Drop pictures into the Mesh Studio, choose a model and a quality, press **Generate meshes**. The worker runs TripoSR or Tencent's Hunyuan3D-2 on the machine's GPU and sends back each mesh with a shaded preview, a turntable in the 3D view and download buttons for GLB, OBJ, STL and PLY.
+Drop pictures into the Mesh Studio, choose a model and a quality, pick the files you need and press **Generate meshes**. The worker runs TripoSR or Tencent's Hunyuan3D-2 on the machine's GPU. Each mesh comes back with a shaded preview and a turntable in the 3D view. **Your meshes** keeps every mesh across runs, with download buttons for GLB, OBJ, STL and PLY.
 
 ![type](https://img.shields.io/badge/type-Generative%20AI-blue) ![language](https://img.shields.io/badge/language-Python-3776AB) ![runs on](https://img.shields.io/badge/runs%20on-NVIDIA-6f42c1) ![models](https://img.shields.io/badge/models-Hugging%20Face-yellow) ![output](https://img.shields.io/badge/output-GLB%20%7C%20OBJ%20%7C%20STL%20%7C%20PLY-178c8c) [![made with](https://img.shields.io/badge/made%20with-EsaSim-0b7285)](https://esacode.com/)
 
@@ -32,22 +32,22 @@ The models and their code are downloaded once onto the machine and run there. Th
 
 | Block | What it does |
 |---|---|
-| **START HERE · Pictures, model, Generate meshes** | The Mesh Studio. Add pictures, choose the model and the quality, press **Generate meshes**. Shows the live progress, a preview of every mesh and its download buttons. |
+| **1 · Mesh Studio** | Three steps: the pictures, the model and quality, the files. Then **Generate meshes**. A gear opens Quantization, the seed and the transfer. A run screen follows the progress. |
+| **2 · Your meshes** | Every mesh the runs made, newest first, kept across runs. Each has its preview, its numbers (vertices, faces, colour) and download buttons per format. Click a preview to see it large. The trash hides a mesh, with **Undo**. |
+| **3 · 3D view** | Turn, zoom and inspect each mesh, one at a time. |
 | **Mesh generator** | Runs the chosen model on the GPU and writes the meshes, previews, table and metadata. |
-| **Interactive 3D mesh viewer** | Turn, zoom and inspect each mesh, one at a time. |
-| **Batch mesh details** | Vertices, faces, colour, watertightness and time of every mesh. |
 
 ## The models
 
-| Model | Pictures | Result | Time on an RTX 3070 (8 GB) | Licence |
-|---|---|---|---|---|
-| **Hunyuan3D-2 mini** (Tencent, 0.6B) · default | one per mesh | detailed shape, no colour | about 1 min per object at High quality | Tencent Hunyuan Community |
-| **Hunyuan3D-2 multi-view** (Tencent, 1.1B) | 2 to 4 of one object: front, left, back, right | **one** shape fused from all the views, no colour | a few minutes per object | Tencent Hunyuan Community |
-| **TripoSR** (VAST AI and Stability AI) | one per mesh | softer shape with vertex colours | a few seconds per object | MIT |
+| Model | Pictures | Result | Stored as | Time on an RTX 3070 (8 GB) | Licence |
+|---|---|---|---|---|---|
+| **Hunyuan3D-2 mini** (Tencent, 0.6B) · default | one per mesh | detailed shape, no colour | FP16, about 2 GB | about 1 min per object at High quality | Tencent Hunyuan Community |
+| **Hunyuan3D-2 multi-view** (Tencent, 1.1B) | 2 to 4 of one object: front, left, back, right | **one** shape fused from all the views, no colour | FP16, about 3 GB | a few minutes per object | Tencent Hunyuan Community |
+| **TripoSR** (VAST AI and Stability AI) | one per mesh | softer shape with vertex colours | FP32, about 1.7 GB | a few seconds per object | MIT |
 
 **Which one?** For the best shape of a single object, Hunyuan3D-2 mini. If you have pictures of the same object from several sides, multi-view. For a quick coloured draft, TripoSR.
 
-**Several pictures:** when you add more than one picture, the Studio switches to **Hunyuan3D-2 multi-view**, and all the pictures become **one** mesh. Each picture gets a side (front, left, back, right) and an object name. Pictures with the same object name are fused, and every object needs a front. Multi-view takes **at most one picture per side**, so pictures beyond four are marked **not used** and greyed out. Pick which ones count with the drop-down under each picture. File names such as `chair_front.png` and `chair_left.png` fill in the side and the object by themselves. To make a separate mesh from every picture instead, choose Hunyuan3D-2 mini or TripoSR.
+**Several pictures of one object:** with Hunyuan3D-2 multi-view, each picture gets a side (front, left, back, right) and an object name. Pictures with the same object name are fused into one mesh, and every object needs a front. Multi-view takes **at most one picture per side**, so extra pictures are marked **not used** and greyed out. Pick which ones count with the drop-down under each picture. File names such as `chair_front.png` and `chair_left.png` fill in the side and the object by themselves. When you add two or more pictures named like that, the Studio switches to multi-view for you. With Hunyuan3D-2 mini or TripoSR, every picture becomes its own mesh.
 
 ## Where it runs
 
@@ -70,19 +70,27 @@ The models and their code are downloaded once onto the machine and run there. Th
 
 1. Under **Compute**, check that a machine with an NVIDIA GPU is available for this project.
 2. Open [**1 · Image to mesh studio**](https://esacode.com/app/projects/18/flows/59) and press **Run** once. This run generates nothing; it opens the latest Mesh Studio. Then switch to **View**.
-3. **Pictures**: drop or choose PNG, JPEG or WebP images, with:
+3. **Step 1, the pictures**: drop or choose PNG, JPEG or WebP images, with:
    - one object, centred and filling most of the picture;
    - a plain background.
 
    A PNG that is already cut out keeps its transparency.
-4. Check the **Model** (and, for multi-view, each picture's side), choose a **Quality**, and press **Generate meshes**.
-5. Follow the progress in the View. The first run on a machine installs and downloads the model first. When it ends, the meshes appear under **3 · Meshes**, in the 3D view and in the details table.
+4. **Step 2, the model**: choose the model, the **Quality** and, for Hunyuan3D-2, the **Variations per object**.
+5. **Step 3, the files**: GLB is always made; add OBJ, STL or PLY. Press **Generate meshes**.
+6. The run screen follows the progress. The first run on a machine installs and downloads the model first. The meshes appear in **2 · Your meshes** and in the 3D view.
 
-Your pictures and choices stay in the Studio after each run, so you can change a setting and generate again. A new run can start once the previous one has finished.
+After a run, the Studio offers three ways on:
+- **Change the model**: the same pictures with another model or quality.
+- **New variations**: the same pictures and settings with the next seeds, for new shapes.
+- **Other pictures**: clear the pictures; the model and the files stay.
+
+Your pictures and choices stay in the Studio, and **Your meshes** keeps the meshes of earlier runs. A new run can start once the previous one has finished.
 
 **How the pictures travel:** they go inside the run's own settings, so they reach the machine as soon as the run starts. You can close the View once the run has started. EsaSim limits how much a run's settings can hold, so all the pictures together are sent as at most about 48 kB:
 - one or two pictures go at 512 px, which is about the size the models work at;
 - four pictures go at roughly 350 to 450 px each.
+
+The gear has an older **live transfer** at full size, which needs the View to stay open.
 
 ## Settings worth knowing
 
@@ -99,10 +107,21 @@ In the Mesh Studio:
 
 - **Variations per object** (Hunyuan3D-2): extra shapes of the same object from different seeds, to choose the best.
 
+Behind the gear:
+
+- **Quantization**: how the model's weights are held in GPU memory.
+
+  | Option | What it does |
+  |---|---|
+  | **Original** (default) | The model's own precision: FP16 for Hunyuan3D-2, FP32 for TripoSR. |
+  | **8-bit dynamic** | Weights and activations in 8 bits. The parts that read the picture's features keep 8-bit weights only. |
+  | **8-bit weights** | Only the weights in 8 bits. |
+
+  The gear shows each model's stored format and size and the size at each option. These models are small, so keep **Original** unless the GPU is short of memory. Quantized shapes can differ a little. 4-bit is not offered for these models. Quantization needs the torchao library, which the worker installs the first time.
+- **Seed**: the same seed, pictures and settings give the same shape again. **New variations** moves on to the next seeds.
+
 On the **Mesh generator** block in the Blueprint:
 
-- **Seed**: the same seed, pictures and settings give the same shape again.
-- **Mesh formats**: any of `glb,obj,stl,ply`. GLB is always made.
 - **Run without the View**, **Image links** (one link per line) and the **Images** input: for batch work. With Run without the View on, a normal Blueprint **Run** generates meshes from the links or the wired pictures. With it off, only the Studio's Generate button generates.
 
 ## What you get
@@ -110,9 +129,9 @@ On the **Mesh generator** block in the Blueprint:
 - **Meshes**: `<object>.glb`, plus `.obj`, `.stl` and `.ply`. With variations, `<object>_v1.glb` and so on. Each mesh is centred and stands on the ground (y = 0), with Y up and the front facing +Z (the glTF convention). It is about one unit tall: the scale is arbitrary.
 - **Previews**: `<object>_preview.png`, a shaded three-quarter view of the mesh. It is drawn in colour for TripoSR.
 - **Mesh inventory** (`models.csv`): for every mesh, the pictures and sides it came from, the variation, vertices, faces, whether it is watertight, colour, height, seconds and file names.
-- **generation.json**: the model, quality, settings, seed, GPU, total time and licences, to make the same meshes again.
+- **generation.json**: the model, quality, quantization, settings, seed, GPU, total time and licences, to make the same meshes again.
 
-In the Studio, every mesh card has its preview, its numbers and **↓ GLB / OBJ / STL / PLY** buttons that save the file to your computer.
+In **Your meshes**, every card has its preview, its numbers and **↓ GLB / OBJ / STL / PLY** buttons that save the file to your computer.
 
 ## Models and licences
 
