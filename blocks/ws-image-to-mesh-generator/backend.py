@@ -1,5 +1,5 @@
 # ── EsaSim block ──────────────────────────────────────────────────────
-# Image to mesh generator (ws-image-to-mesh-generator) · version 16 · worker block, Python: def run(ctx)
+# Image to mesh generator (ws-image-to-mesh-generator) · version 17 · worker block, Python: def run(ctx)
 # Photos to 3D meshes on an NVIDIA GPU: TripoSR (coloured), Hunyuan3D-2 mini (detailed shape) or Hunyuan3D-2 multi-view (front/left/back/right fused); GLB/OBJ/STL/PLY, shaded previews.
 # Workspace: Gianluca De Novi's workspace · Author: Gianluca De Novi
 # Saved: 2026-11-30
@@ -738,6 +738,8 @@ def quantize_parts(ctx, torch, parts, mode, kind):
             return None, 0, 0
     import warnings
     warnings.filterwarnings("ignore", message=".*(quantiz|deprecat|tensor.detach).*")
+    side = ("attn2.to_k", "attn2.to_v", "cross_attn", "cross_attention", "context", "cond", "text")
+    reads = lambda fqn: any(k in fqn.lower() for k in side)                 # noqa: E731  layers that read the conditioning
     done = []
     for name, m in big:
         n = sum(p.numel() for p in m.parameters())
@@ -746,6 +748,10 @@ def quantize_parts(ctx, torch, parts, mode, kind):
                 if any(p.dtype != torch.float32 for p in m.parameters()):
                     m.float()                                   # torch.ao dynamic quantization takes float32 Linear layers
                 torch.ao.quantization.quantize_dynamic(m, {torch.nn.Linear}, dtype=torch.qint8, inplace=True)
+            elif mode == "dyn8":                                # conditioning readers: weights only (int8 would clip its outliers)
+                from torchao.quantization import quantize_
+                quantize_(m, _ao_config("w8"), filter_fn=lambda mod, fqn: type(mod) is torch.nn.Linear and reads(fqn))
+                quantize_(m, _ao_config("dyn8"), filter_fn=lambda mod, fqn: type(mod) is torch.nn.Linear and not reads(fqn))
             else:
                 from torchao.quantization import quantize_
                 if mode == "w4":

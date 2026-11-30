@@ -14,20 +14,25 @@
         {
             "name": "1 · Image to mesh studio",
             "file": "blueprints/1-image-to-mesh-studio.json",
-            "published_version": 24,
+            "published_version": 25,
             "nodes": 4
         }
     ],
     "blocks": [
         {
             "id": "ws-image-to-mesh-generator",
-            "version": 16,
+            "version": 17,
             "name": "Image to mesh generator"
         },
         {
-            "id": "ws-image-to-mesh-studio",
-            "version": 13,
-            "name": "Image to Mesh Studio"
+            "id": "ws-mesh-studio",
+            "version": 1,
+            "name": "Mesh Studio"
+        },
+        {
+            "id": "ws-your-meshes-see-download-delete",
+            "version": 1,
+            "name": "Your meshes: see, download, delete"
         }
     ]
 }

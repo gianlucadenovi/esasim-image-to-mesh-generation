@@ -1,0 +1,41 @@
+{
+    "id": "ws-mesh-studio",
+    "version": "1",
+    "name": "Mesh Studio",
+    "category": "Generative AI",
+    "icon": "image",
+    "side": "frontend",
+    "customizable": true,
+    "summary": "Photos to 3D meshes in three steps (pictures, model and quality, files), a gear for quantization and seed, a run screen with rings around the logo",
+    "help": "Wire the Image to mesh generator's telemetry to Status. 1: choose or drop pictures (several pictures named _front, _left, _back, _right of one object become one mesh with Hunyuan3D-2 multi-view; set each picture's side and object name). 2: the model (Hunyuan3D-2 mini, TripoSR, Hunyuan3D-2 multi-view), the quality and the variations per object. 3: the formats (GLB always, OBJ, STL, PLY), then Generate meshes. The pictures, re-encoded at up to 512 px, travel inside the run's own settings. The gear opens Quantization (with each model's format and size), the seed and the older live transfer. After a run: Change the model, New variations (next seeds), Other pictures. Settings go to the node named in Generator node (default generator).",
+    "inputs": [
+        {
+            "id": "status",
+            "label": "Status",
+            "type": "stream",
+            "optional": true,
+            "help": "The Image to mesh generator's telemetry (mesh_status)"
+        }
+    ],
+    "outputs": [],
+    "params": [
+        {
+            "key": "gen_node",
+            "label": "Generator node",
+            "type": "text",
+            "default": "generator",
+            "help": "The id of the Image to mesh generator node the Studio's settings go to"
+        }
+    ],
+    "view": {
+        "w": 6,
+        "h": 7,
+        "resize": "both"
+    },
+    "permissions": [
+        "run"
+    ],
+    "esasim": {
+        "version": 1
+    }
+}

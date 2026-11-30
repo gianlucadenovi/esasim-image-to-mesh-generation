@@ -5,8 +5,8 @@
     },
     "name": "1 · Image to mesh studio",
     "description": "Upload images and grouped batches in the View, choose an open image-to-mesh model, generate mesh formats with per-object previews, details, and live progress.",
-    "published_version": 24,
-    "updated": "2026-11-14 18:24:44",
+    "published_version": 25,
+    "updated": "2026-11-30 20:16:19",
     "graph": {
         "nodes": [
             {
@@ -32,81 +32,37 @@
             },
             {
                 "id": "studio",
-                "type": "ws-image-to-mesh-studio",
+                "type": "ws-mesh-studio",
                 "x": 550,
                 "y": 0,
+                "params": {
+                    "gen_node": "generator"
+                },
+                "title": "1 · Mesh Studio"
+            },
+            {
+                "id": "gallery",
+                "type": "ws-your-meshes-see-download-delete",
+                "x": 550,
+                "y": 300,
                 "params": [],
-                "title": "START HERE · Pictures, model, Generate meshes"
+                "title": "2 · Your meshes"
             },
             {
                 "id": "viewer",
                 "type": "viewer-3d",
                 "x": 550,
-                "y": 274,
+                "y": 560,
                 "params": {
                     "environment": "studio",
                     "floor": false,
                     "models": "one at a time",
                     "grid": true
                 },
-                "title": "Interactive 3D mesh viewer"
-            },
-            {
-                "id": "table",
-                "type": "table-view",
-                "x": 550,
-                "y": 480,
-                "params": {
-                    "rows": 100
-                },
-                "title": "Batch mesh details"
+                "title": "3 · 3D view"
             }
         ],
         "edges": [
-            {
-                "id": "generator.glb>studio.glb",
-                "from": {
-                    "node": "generator",
-                    "port": "glb"
-                },
-                "to": {
-                    "node": "studio",
-                    "port": "glb"
-                }
-            },
-            {
-                "id": "generator.exports>studio.exports",
-                "from": {
-                    "node": "generator",
-                    "port": "exports"
-                },
-                "to": {
-                    "node": "studio",
-                    "port": "exports"
-                }
-            },
-            {
-                "id": "generator.previews>studio.previews",
-                "from": {
-                    "node": "generator",
-                    "port": "previews"
-                },
-                "to": {
-                    "node": "studio",
-                    "port": "previews"
-                }
-            },
-            {
-                "id": "generator.table>studio.details",
-                "from": {
-                    "node": "generator",
-                    "port": "table"
-                },
-                "to": {
-                    "node": "studio",
-                    "port": "details"
-                }
-            },
             {
                 "id": "generator.telemetry>studio.status",
                 "from": {
@@ -119,6 +75,61 @@
                 }
             },
             {
+                "id": "generator.telemetry>gallery.live",
+                "from": {
+                    "node": "generator",
+                    "port": "telemetry"
+                },
+                "to": {
+                    "node": "gallery",
+                    "port": "live"
+                }
+            },
+            {
+                "id": "generator.glb>gallery.glb",
+                "from": {
+                    "node": "generator",
+                    "port": "glb"
+                },
+                "to": {
+                    "node": "gallery",
+                    "port": "glb"
+                }
+            },
+            {
+                "id": "generator.exports>gallery.exports",
+                "from": {
+                    "node": "generator",
+                    "port": "exports"
+                },
+                "to": {
+                    "node": "gallery",
+                    "port": "exports"
+                }
+            },
+            {
+                "id": "generator.previews>gallery.previews",
+                "from": {
+                    "node": "generator",
+                    "port": "previews"
+                },
+                "to": {
+                    "node": "gallery",
+                    "port": "previews"
+                }
+            },
+            {
+                "id": "generator.table>gallery.table",
+                "from": {
+                    "node": "generator",
+                    "port": "table"
+                },
+                "to": {
+                    "node": "gallery",
+                    "port": "table"
+                }
+            },
+            {
                 "id": "generator.glb>viewer.scene",
                 "from": {
                     "node": "generator",
@@ -127,17 +138,6 @@
                 "to": {
                     "node": "viewer",
                     "port": "scene"
-                }
-            },
-            {
-                "id": "generator.table>table.data",
-                "from": {
-                    "node": "generator",
-                    "port": "table"
-                },
-                "to": {
-                    "node": "table",
-                    "port": "data"
                 }
             }
         ],
@@ -155,12 +155,6 @@
                     "y": 0,
                     "w": 6,
                     "h": 14
-                },
-                "table": {
-                    "x": 6,
-                    "y": 14,
-                    "w": 6,
-                    "h": 7
                 }
             }
         }

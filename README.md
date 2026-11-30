@@ -136,12 +136,13 @@ An [EsaSim](https://esacode.com/) project of the workspace Gianluca De Novi's wo
 
 ### Blueprints in this repository
 
-- [1 · Image to mesh studio](blueprints/1-image-to-mesh-studio.json) · 4 blocks · version 24
+- [1 · Image to mesh studio](blueprints/1-image-to-mesh-studio.json) · 4 blocks · version 25
 
 ### Workspace blocks it uses
 
-- [Image to mesh generator](blocks/ws-image-to-mesh-generator) · version 16
-- [Image to Mesh Studio](blocks/ws-image-to-mesh-studio) · version 13
+- [Image to mesh generator](blocks/ws-image-to-mesh-generator) · version 17
+- [Mesh Studio](blocks/ws-mesh-studio) · version 1
+- [Your meshes: see, download, delete](blocks/ws-your-meshes-see-download-delete) · version 1
 
 ### Assets
 

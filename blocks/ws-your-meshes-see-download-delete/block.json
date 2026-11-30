@@ -1,0 +1,72 @@
+{
+    "id": "ws-your-meshes-see-download-delete",
+    "version": "1",
+    "name": "Your meshes: see, download, delete",
+    "category": "Generative AI",
+    "icon": "grid",
+    "side": "frontend",
+    "customizable": true,
+    "summary": "Every mesh the runs made, kept across runs: a shaded preview, its size, downloads in each format, a large view, trash with Undo",
+    "help": "Wire the Image to mesh generator's glb, exports, previews, table and telemetry. Each mesh shows its shaded preview, the model, vertices, faces and colour, and a download button per format made (GLB, OBJ, STL, PLY). Click a preview to see it large (arrows to move, Delete to trash, Esc to close). Trashed meshes stay hidden (Undo for a few seconds). While a run is building, a card follows its progress.",
+    "inputs": [
+        {
+            "id": "glb",
+            "label": "GLB",
+            "type": "files",
+            "optional": true,
+            "formats": [
+                "glb"
+            ],
+            "help": "The meshes as GLB"
+        },
+        {
+            "id": "exports",
+            "label": "Other formats",
+            "type": "files",
+            "optional": true,
+            "formats": [
+                "obj",
+                "stl",
+                "ply"
+            ],
+            "help": "OBJ, STL, PLY copies"
+        },
+        {
+            "id": "previews",
+            "label": "Previews",
+            "type": "files",
+            "optional": true,
+            "formats": [
+                "png"
+            ],
+            "help": "<name>_preview.png"
+        },
+        {
+            "id": "table",
+            "label": "Details",
+            "type": "table",
+            "optional": true,
+            "formats": [
+                "csv"
+            ],
+            "help": "models.csv"
+        },
+        {
+            "id": "live",
+            "label": "Status",
+            "type": "stream",
+            "optional": true,
+            "help": "The generator's telemetry (mesh_status)"
+        }
+    ],
+    "outputs": [],
+    "params": [],
+    "view": {
+        "w": 6,
+        "h": 7,
+        "resize": "both"
+    },
+    "esasim": {
+        "version": 1
+    }
+}
