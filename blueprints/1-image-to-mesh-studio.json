@@ -5,8 +5,8 @@
     },
     "name": "1 · Image to mesh studio",
     "description": "Upload images and grouped batches in the View, choose an open image-to-mesh model, generate mesh formats with per-object previews, details, and live progress.",
-    "published_version": 30,
-    "updated": "2026-11-30 20:19:24",
+    "published_version": 31,
+    "updated": "2026-11-30 21:11:46",
     "graph": {
         "nodes": [
             {
@@ -50,7 +50,7 @@
             },
             {
                 "id": "viewer",
-                "type": "viewer-3d",
+                "type": "ws-3d-view-mesh-colours",
                 "x": 550,
                 "y": 560,
                 "params": {

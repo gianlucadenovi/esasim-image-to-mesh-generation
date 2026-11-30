@@ -1,5 +1,5 @@
 # ── EsaSim block ──────────────────────────────────────────────────────
-# Image to mesh generator (ws-image-to-mesh-generator) · version 23 · worker block, Python: def run(ctx)
+# Image to mesh generator (ws-image-to-mesh-generator) · version 24 · worker block, Python: def run(ctx)
 # Photos to 3D meshes on an NVIDIA GPU or the CPU: TripoSR (coloured), TripoSG (sharp shape, MIT), Hunyuan3D-2 mini / Hunyuan3D-2 (detailed shape) or Hunyuan3D-2 multi-view; GLB/OBJ/STL/PLY, previews.
 # Workspace: Gianluca De Novi's workspace · Author: Gianluca De Novi
 # Saved: 2026-11-30
@@ -1023,7 +1023,7 @@ def run_triposg_sg(ctx, env, objects, q, variants, seed0, out_root, update):
 
 
 # ------------------------------------------------------------------------------------------------ preview
-SATIN = {"base": (0.62, 0.64, 0.67), "metallic": 0.85, "roughness": 0.42}
+SATIN = {"base": (0.47, 0.49, 0.52), "metallic": 0.85, "roughness": 0.42}
 
 
 def has_own_look(mesh):

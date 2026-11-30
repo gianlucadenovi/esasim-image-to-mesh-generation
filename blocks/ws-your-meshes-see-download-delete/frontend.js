@@ -1,5 +1,5 @@
 // ── EsaSim block ──────────────────────────────────────────────────────
-// Your meshes: see, download, delete (ws-your-meshes-see-download-delete) · version 2 · view, JavaScript: function render(ctx)
+// Your meshes: see, download, delete (ws-your-meshes-see-download-delete) · version 3 · view, JavaScript: function render(ctx)
 // Every mesh the runs made, kept across runs: a shaded preview, its size, downloads in each format, a large view, trash with Undo
 // Workspace: Gianluca De Novi's workspace · Author: Gianluca De Novi
 // Saved: 2026-11-30
@@ -27,6 +27,10 @@ function render(ctx) {
   var FONT = 'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
   var ACC = 'linear-gradient(135deg,#38bdf8,#2563eb)';
   var EXTS = ['glb', 'obj', 'stl', 'ply'];
+  // finishes for the meshes without colours of their own, in the 3D view and the large view: [key, label, colour, metal, rough]
+  var FIN = [['satin', 'Satin grey', '#6f747c', 0.85, 0.42], ['graphite', 'Graphite', '#3b3f46', 0.8, 0.45], ['steel', 'Steel', '#9aa1aa', 0.9, 0.3],
+    ['gold', 'Gold', '#d4a845', 1, 0.28], ['copper', 'Copper', '#b87348', 1, 0.35], ['clay', 'Clay', '#cfc8bd', 0, 0.85], ['blue', 'Blue', '#2f62c8', 0.15, 0.4],
+    ['own', 'As in the file', null, null, null]];
   var MIME = { glb: 'model/gltf-binary', obj: 'text/plain', stl: 'model/stl', ply: 'application/octet-stream' };
   var I = {
     dl: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
@@ -41,10 +45,17 @@ function render(ctx) {
     + '.mg *{box-sizing:border-box}'
     + '.mg-head{display:flex;align-items:center;gap:10px;padding:14px 16px;color:#fff;background:radial-gradient(40% 160% at 50% -40%,#7dd3fc 0%,rgba(56,168,245,.5) 40%,rgba(20,70,170,0) 80%),linear-gradient(180deg,#0b2c74,#051640)}'
     + '.mg-head b{font-size:16px}.mg-head span{font-size:12px;opacity:.9}'
+    + '.mg-fin{margin-left:auto;display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}.mg-fin small{font-size:11.5px;opacity:.85;margin-right:2px}'
+    + '.mg-sw{width:22px;height:22px;border-radius:50%;border:2px solid rgba(255,255,255,.35);cursor:pointer;padding:0;box-shadow:inset 0 -4px 8px rgba(0,0,0,.35),inset 0 3px 6px rgba(255,255,255,.35)}'
+    + '.mg-sw.on{border-color:#fff;box-shadow:0 0 0 2px #38bdf8,inset 0 -4px 8px rgba(0,0,0,.35),inset 0 3px 6px rgba(255,255,255,.35)}'
+    + '.mg-sw.own{background:conic-gradient(#e94f4f,#f2c14e,#4fc36b,#3d8ef0,#a35be0,#e94f4f)}'
+    + '.mg-cust{position:relative;width:22px;height:22px;border-radius:50%;overflow:hidden;border:2px dashed rgba(255,255,255,.6);cursor:pointer}.mg-cust.on{border-style:solid;border-color:#fff;box-shadow:0 0 0 2px #38bdf8}'
+    + '.mg-cust input{position:absolute;inset:-6px;width:40px;height:40px;border:0;padding:0;cursor:pointer;opacity:0}'
     + '.mg-grid{flex:1;overflow:auto;padding:14px;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;align-content:start}'
     + '.mg-card{position:relative;border-radius:14px;overflow:hidden;background:#fff;box-shadow:0 6px 20px rgba(10,30,80,.16),0 1px 3px rgba(10,30,80,.12);display:flex;flex-direction:column;animation:mg-in .35s ease}'
     + '@keyframes mg-in{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}'
-    + '.mg-pic{display:block;width:100%;aspect-ratio:4/3;object-fit:contain;background:radial-gradient(60% 70% at 50% 35%,#ffffff,#e3eaf6);cursor:zoom-in}'
+    + '.mg-pic{display:block;width:100%;aspect-ratio:4/3;object-fit:contain;background:radial-gradient(60% 70% at 50% 35%,#ffffff,#e3eaf6);cursor:pointer}.mg-card.sel{box-shadow:0 0 0 2px #38bdf8,0 6px 20px rgba(10,30,80,.2)}.mg-in3d{position:absolute;top:8px;right:8px;font:700 10.5px ' + FONT + ';color:#fff;background:rgba(0,10,40,.6);border-radius:999px;padding:2px 8px}'
+    + '.mg-3d{position:absolute;inset:0;cursor:grab}.mg-3d canvas{display:block;width:100%;height:100%;border-radius:12px}.mg-3dmsg{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);font-size:12px;color:#fff;background:rgba(0,10,40,.55);border-radius:999px;padding:4px 12px;pointer-events:none}'
     + '.mg-body{padding:8px 10px 10px;display:flex;flex-direction:column;gap:6px}'
     + '.mg-title{display:flex;align-items:center;gap:6px}.mg-title b{flex:1;min-width:0;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
     + '.mg-meta{font-size:11.5px;color:#52627e;line-height:1.35}'
@@ -75,10 +86,10 @@ function render(ctx) {
     + '.mg.dk .mg-dl{background:var(--panel-2,#252632);border-color:var(--line,#2e2f3a);color:#93c5fd}.mg.dk .mg-dl.glb{background:' + ACC + ';color:#fff;border-color:transparent}'
     + '.mg.dk .mg-b{color:var(--ink-2,#b9b6c8)}.mg.dk .mg-b:hover{background:rgba(255,61,90,.2);color:#ff8fa3}.mg.dk .mg-toast{background:var(--panel-2,#252632)}'
     + '</style>';
-  ctx.el.innerHTML = css + '<div class="mg"><div class="mg-head"><div><b>Your meshes</b><br><span data-o="count"></span></div></div>'
+  ctx.el.innerHTML = css + '<div class="mg"><div class="mg-head"><div><b>Your meshes</b><br><span data-o="count"></span></div><div class="mg-fin" data-o="fin"></div></div>'
     + '<div class="mg-grid" data-o="grid"></div>'
     + '<div class="mg-lb" data-o="lb"><div class="mg-lbt"><span class="t" data-o="lbt"></span><button class="mg-b" data-o="lbdel" title="Trash (Delete)">' + I.bin + '</button><button class="mg-b" data-o="lbx" title="Close (Esc)">' + I.x + '</button></div>'
-    + '<div class="mg-lbm"><button class="mg-nav l" data-o="lbl" title="Newer">' + I.l + '</button><img data-o="lbimg" alt=""><button class="mg-nav r" data-o="lbr" title="Older">' + I.r + '</button></div>'
+    + '<div class="mg-lbm"><button class="mg-nav l" data-o="lbl" title="Newer">' + I.l + '</button><div style="position:relative;width:100%;height:100%"><img data-o="lbimg" alt="" style="position:absolute;inset:0;margin:auto"><div class="mg-3d" data-o="lb3d"></div><div class="mg-3dmsg" data-o="lb3dmsg"></div></div><button class="mg-nav r" data-o="lbr" title="Older">' + I.r + '</button></div>'
     + '<div class="mg-lbd"><div data-o="lbmeta"></div><div class="mg-dls" data-o="lbdls"></div></div></div>'
     + '<div class="mg-toast" data-o="toast"><span data-o="tmsg"></span><button data-o="undo">Undo</button></div></div>';
   function o(k) { return ctx.el.querySelector('[data-o="' + k + '"]'); }
@@ -87,10 +98,11 @@ function render(ctx) {
 
   // ---------------------------------------------------------------- kept with the view: deleted meshes, the numbering
   var st0 = ctx.state || {}, hidden = st0.hidden || {}, counter = +st0.counter || 0, names = st0.names || {};
+  var fin = st0.fin || { key: 'satin' };
   function keep() {
     var keys = Object.keys(hidden); while (keys.length > 600) delete hidden[keys.shift()];
     var nk = Object.keys(names); while (nk.length > 600) delete names[nk.shift()];
-    if (ctx.saveState) ctx.saveState({ hidden: hidden, counter: counter, names: names }, true);
+    if (ctx.saveState) ctx.saveState({ hidden: hidden, counter: counter, names: names, fin: fin }, true);
   }
 
   // ---------------------------------------------------------------- the meshes
@@ -173,7 +185,8 @@ function render(ctx) {
       c = document.createElement('div'); c.className = 'mg-card';
       c.innerHTML = '<img class="mg-pic" alt=""><span class="mg-num"></span><div class="mg-body"><div class="mg-title"><b></b><button class="mg-b" data-a="del" title="Trash">' + I.bin + '</button></div>'
         + '<div class="mg-meta"></div><div class="mg-dls"></div></div>';
-      c.querySelector('.mg-pic').onclick = function () { open(it); };
+      c.querySelector('.mg-pic').onclick = function () { view3d(it); };
+      c.querySelector('.mg-pic').title = 'Show it in the 3D view';
       c.querySelector('[data-a="del"]').onclick = function (e) { e.stopPropagation(); trash(it); };
       cards[it.key] = c;
     }
@@ -184,6 +197,7 @@ function render(ctx) {
     c.querySelector('.mg-meta').textContent = meta(it) || (it.run !== 'files' ? 'Run #' + it.run : '');
     var have = EXTS.filter(function (e) { return it.files[e]; }).join(',') + '|' + ((it.row && it.row.files) || '');
     if (c.__dls !== have) { c.__dls = have; dlButtons(it, c.querySelector('.mg-dls')); }
+    c.classList.toggle('sel', sel3d === it.key);
     var nw = c.querySelector('.mg-new');
     if (it.fresh && it.run === runId() && !nw) { nw = document.createElement('span'); nw.className = 'mg-new'; nw.textContent = 'NEW'; c.appendChild(nw); }
     else if (!(it.fresh && it.run === runId()) && nw) nw.remove();
@@ -236,13 +250,112 @@ function render(ctx) {
   };
 
   // ---------------------------------------------------------------- the large view
-  var lb = { it: null };
+  // ---------------------------------------------------------------- the finish (colour) of the meshes in 3D
+  function tint() {
+    if (fin.key === 'own') return { reset: true };
+    if (fin.key === 'custom') return { color: fin.color || '#6f747c', metalness: 0.6, roughness: 0.4 };
+    var f = FIN.filter(function (x) { return x[0] === fin.key; })[0] || FIN[0];
+    return { color: f[2], metalness: f[3], roughness: f[4] };
+  }
+  function sendTint() { try { if (typeof ctx.peer === 'function') ctx.peer('model-color', tint()); } catch (e) {} }
+  function tintScene(obj) {                                         // the large view: the same finish
+    var t = tint();
+    obj.traverse(function (m) {
+      if (!m.isMesh || !m.material) return;
+      (Array.isArray(m.material) ? m.material : [m.material]).forEach(function (x) {
+        if (!x || x.map || x.vertexColors || !x.color) return;
+        var u = x.userData || (x.userData = {});
+        if (!u.own) u.own = { color: x.color.getHex(), metalness: x.metalness, roughness: x.roughness };
+        var v = t.reset ? u.own : t;
+        x.color.set(v.color); if ('metalness' in x) x.metalness = v.metalness; if ('roughness' in x) x.roughness = v.roughness;
+      });
+    });
+  }
+  function drawFin() {
+    var host = o('fin'); host.innerHTML = '<small>Colour in 3D</small>';
+    FIN.forEach(function (f) {
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'mg-sw' + (f[0] === 'own' ? ' own' : '') + (fin.key === f[0] ? ' on' : '');
+      if (f[2]) b.style.background = 'radial-gradient(circle at 35% 30%,#fff8,transparent 45%),' + f[2];
+      b.title = f[1];
+      b.onclick = function () { fin = { key: f[0] }; keep(); drawFin(); applyFin(); };
+      host.appendChild(b);
+    });
+    var c = document.createElement('label'); c.className = 'mg-cust' + (fin.key === 'custom' ? ' on' : ''); c.title = 'Any colour';
+    if (fin.key === 'custom') c.style.background = fin.color;
+    else c.style.background = 'conic-gradient(from 90deg,#fff,#888,#fff)';
+    var inp = document.createElement('input'); inp.type = 'color'; inp.value = fin.color || '#6f747c';
+    inp.oninput = function () { fin = { key: 'custom', color: inp.value }; c.style.background = inp.value; applyFin(); };
+    inp.onchange = function () { keep(); drawFin(); };
+    c.appendChild(inp); host.appendChild(c);
+  }
+  function applyFin() { sendTint(); if (V3 && V3.obj) tintScene(V3.obj); }
+  try { ctx.on('peer', function (topic) { if (topic === 'model-ready') sendTint(); }); } catch (e) {}
+
+  var lb = { it: null }, sel3d = null;
+  // A click on a mesh: the 3D view next to this one shows it when it holds it (the meshes of the latest run); a mesh of
+  // an earlier run, which the 3D view no longer holds, opens here in a 3D view of its own (turn it with the mouse).
+  function view3d(it) {
+    var f = it.files.glb;
+    if (f && it.run === runId() && typeof ctx.peer === 'function') {
+      try { ctx.peer('model-pick', { name: f.name }); } catch (e) {}
+      setTimeout(sendTint, 300);
+      sel3d = it.key; layout();
+      toast('Mesh #' + it.n + ' is in the 3D view', false);
+      return;
+    }
+    open(it);
+  }
   function open(it) { lb.it = it; o('lb').classList.add('on'); drawLb(); }
-  function closeLb() { lb.it = null; o('lb').classList.remove('on'); }
+  function closeLb() { lb.it = null; lb.shown = null; o('lb').classList.remove('on'); stop3d(); }
+  var V3 = null;
+  function stop3d() {
+    if (!V3) return;
+    V3.alive = false; cancelAnimationFrame(V3.raf);
+    try { V3.ro.disconnect(); } catch (e) {}
+    try { V3.controls.dispose(); V3.renderer.dispose(); V3.renderer.forceContextLoss(); } catch (e) {}
+    o('lb3d').innerHTML = ''; V3 = null;
+  }
+  function show3d(it) {
+    stop3d();
+    var im = o('lbimg'), msg = o('lb3dmsg'), THREE = ctx.THREE, A = THREE && THREE.addons, f = it.files.glb;
+    im.style.visibility = 'visible'; msg.textContent = '';
+    if (!THREE || !A || !A.GLTFLoader || !A.OrbitControls || !f) { msg.textContent = 'No 3D model for this one: its picture.'; return; }
+    msg.textContent = 'Loading the model' + ELL;
+    var host = o('lb3d'), renderer;
+    try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); } catch (e) { msg.textContent = 'No 3D in this browser right now: its picture.'; return; }
+    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    host.appendChild(renderer.domElement);
+    var scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(35, 1, 0.01, 100);
+    try { var pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new A.RoomEnvironment(), 0.04).texture; } catch (e) {}
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x334466, 0.35));
+    var key = new THREE.DirectionalLight(0xffffff, 1.2); key.position.set(3, 5, 4); scene.add(key);
+    var controls = new A.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true; controls.autoRotate = true; controls.autoRotateSpeed = 1.2;
+    renderer.domElement.addEventListener('pointerdown', function () { controls.autoRotate = false; });
+    var v = V3 = { alive: true, renderer: renderer, controls: controls, raf: 0 };
+    function size() { var w = host.clientWidth || 400, h = host.clientHeight || 300; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+    try { v.ro = new ResizeObserver(size); v.ro.observe(host); } catch (e) {}
+    size();
+    (function loop() { if (!v.alive) return; v.raf = requestAnimationFrame(loop); controls.update(); renderer.render(scene, camera); })();
+    ctx.files.buffer(f).then(function (buf) {
+      if (!v.alive) return;
+      new A.GLTFLoader().parse(buf, '', function (g) {
+        if (!v.alive) return;
+        var obj = g.scene, box = new THREE.Box3().setFromObject(obj), c = box.getCenter(new THREE.Vector3()), r = Math.max(box.getSize(new THREE.Vector3()).length() / 2, 1e-3);
+        obj.position.sub(c); scene.add(obj); v.obj = obj; tintScene(obj);
+        camera.position.set(r * 1.6, r * 0.9, r * 2.2); camera.near = r / 100; camera.far = r * 100; camera.updateProjectionMatrix();
+        controls.target.set(0, 0, 0); controls.update();
+        im.style.visibility = 'hidden'; msg.textContent = 'Drag to turn ' + DOT + ' scroll to zoom';
+        setTimeout(function () { if (v.alive && msg.textContent.indexOf('Drag') === 0) msg.textContent = ''; }, 4000);
+      }, function () { if (v.alive) msg.textContent = 'This model could not be read: its picture.'; });
+    }, function () { if (v.alive) msg.textContent = 'The model is no longer on the worker: its picture.'; });
+  }
   function drawLb() {
     var it = lb.it, list = shown(), i = list.indexOf(it);
     if (i < 0) { closeLb(); return; }
     var im = o('lbimg'); if (it.pic && im.getAttribute('src') !== it.pic) im.src = it.pic;
+    if (lb.shown !== it.key) { lb.shown = it.key; show3d(it); }
     o('lbt').textContent = '#' + it.n + ' ' + DOT + ' ' + it.stem + ' ' + DOT + ' ' + (i + 1) + ' of ' + list.length;
     var r = it.row || {};
     o('lbmeta').textContent = [meta(it), r.views ? 'from ' + r.views.replace(/,/g, ', ') : '', r.pictures ? r.pictures.replace(/;/g, ', ') : '', r.watertight === 'True' || r.watertight === 'true' ? 'watertight' : '', it.run !== 'files' ? 'run #' + it.run : ''].filter(Boolean).join(' ' + DOT + ' ');
@@ -276,9 +389,9 @@ function render(ctx) {
   timers.push(setInterval(theme, 1500));
   timers.push(setInterval(function () { if (ctx.run && ctx.run.active) update(); }, 2000));
   window.__meshGallery = { dispose: function () {
-    alive = false; timers.forEach(clearInterval); document.removeEventListener('keydown', onKey);
+    alive = false; timers.forEach(clearInterval); document.removeEventListener('keydown', onKey); stop3d();
     order.forEach(function (it) { if (it.pic) try { URL.revokeObjectURL(it.pic); } catch (e) {} });
     try { if (root && root.parentNode) root.parentNode.removeChild(root); } catch (e) {}
   } };
-  theme(); update();
+  theme(); drawFin(); update(); setTimeout(sendTint, 1500);
 }

@@ -14,14 +14,14 @@
         {
             "name": "1 · Image to mesh studio",
             "file": "blueprints/1-image-to-mesh-studio.json",
-            "published_version": 30,
+            "published_version": 31,
             "nodes": 4
         }
     ],
     "blocks": [
         {
             "id": "ws-image-to-mesh-generator",
-            "version": 23,
+            "version": 24,
             "name": "Image to mesh generator"
         },
         {
@@ -31,8 +31,13 @@
         },
         {
             "id": "ws-your-meshes-see-download-delete",
-            "version": 2,
+            "version": 3,
             "name": "Your meshes: see, download, delete"
+        },
+        {
+            "id": "ws-3d-view-mesh-colours",
+            "version": 2,
+            "name": "3D view (mesh colours)"
         }
     ]
 }
