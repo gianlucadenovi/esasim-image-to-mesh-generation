@@ -1,5 +1,5 @@
 // ── EsaSim block ──────────────────────────────────────────────────────
-// Mesh Studio (ws-mesh-studio) · version 4 · view, JavaScript: function render(ctx)
+// Mesh Studio (ws-mesh-studio) · version 5 · view, JavaScript: function render(ctx)
 // Photos to 3D meshes in three steps (pictures, model and quality, files), a gear for quantization and seed, a run screen with rings around the logo
 // Workspace: Gianluca De Novi's workspace · Author: Gianluca De Novi
 // Saved: 2026-11-30
@@ -196,7 +196,7 @@ function render(ctx) {
     + '<div class="ms-f"><span>Seed</span><input type="number" min="0" max="2147483647" step="1" data-o="seed" style="width:160px"><div class="ms-hint">The same seed and pictures give the same mesh; New variations moves on to the next seeds.</div></div>'
     + '<div class="ms-f"><span>Transfer</span><label class="ms-tog"><input type="checkbox" data-o="live"> Send the pictures live instead (full size, needs the view open)</label>'
     + '<div class="ms-hint">By default the pictures, re-encoded at up to 512 px (what the models look at), travel inside the run itself.</div></div>'
-    + '<div class="ms-hint">These models run on the worker\'s NVIDIA GPU.</div>'
+    + '<div class="ms-hint">The models run on the worker\'s NVIDIA GPU, or on its CPU when it has none: the same meshes, minutes instead of seconds.</div>'
     + '</div><button class="ms-done" data-o="done">Done</button></aside>'
     + '</div>';
   function o(k) { return ctx.el.querySelector('[data-o="' + k + '"]'); }
@@ -464,7 +464,7 @@ function render(ctx) {
       if (sizeIssue && budget() > 8000) { st.size_budget = Math.floor(budget() / 2); packed = null; persist().catch(function () {}); }
       var workerIssue = /worker/i.test(why);
       say('EsaSim did not start the run (' + why + ').' + (sizeIssue ? ' Smaller pictures are being prepared: press Generate again.' : '')
-        + (workerIssue ? ' These models need a worker with an NVIDIA GPU: tick one in the project\'s Compute tab (release it from another project first if it is taken), then press Generate again.' : ''));
+        + (workerIssue ? ' Tick a worker for this project in the run panel or the Compute tab (an NVIDIA GPU is fastest; a CPU works too, slower), then press Generate again.' : ''));
       show(3);
     }
     timers.push(setTimeout(function () { if (!done && !(ctx.run && ctx.run.active)) refused('no answer in 20 s'); }, 20000));
@@ -533,13 +533,15 @@ function render(ctx) {
   }
   var NAMES = { awaiting_upload: 'Sending the pictures', upload_failed: 'Live transfer failed', upload_complete: 'Pictures received', installing: 'Installing (first time only)',
     loading: 'Loading the model', generating: 'Building the meshes', exported: 'Exporting', done: 'Done', idle: 'Ready', ready: 'Ready', preparing: 'Preparing' };
-  var active = false;
+  var active = false, idleSeen = {};
   function refresh() {
     active = !!(busy || (ctx.run && ctx.run.active));
     var items = freshStatus().filter(function (x) { return x.channel === 'mesh_status' && x.data && typeof x.data === 'object'; });
     serve(items);
     if (items.some(function (x) { return x.data.stage === 'upload_failed'; }) && !st.compact) { st.compact = true; persist(); }
     var last = items.length ? items[items.length - 1].data : null, r = ctx.run || {};
+    var idle = !active && last && last.stage === 'idle' && !items.some(function (x) { return x.data.stage === 'generating' || x.data.stage === 'done'; });
+    if (idle && page === 'run' && !idleSeen[r.id]) { idleSeen[r.id] = 1; notice = ''; show(sources.length ? 3 : 1); return; }
     var failed = !active && ['failed', 'canceled', 'lost'].indexOf(r.status) >= 0, done = !active && r.status === 'succeeded';
     var pct = last && isFinite(+last.percent) ? Math.max(0, Math.min(100, +last.percent)) : 0;
     if (done) pct = 100;

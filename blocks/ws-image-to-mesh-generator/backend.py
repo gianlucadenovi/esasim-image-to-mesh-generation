@@ -1,6 +1,6 @@
 # ── EsaSim block ──────────────────────────────────────────────────────
-# Image to mesh generator (ws-image-to-mesh-generator) · version 21 · worker block, Python: def run(ctx)
-# Photos to 3D meshes on an NVIDIA GPU: TripoSR (coloured), TripoSG (sharp shape, MIT), Hunyuan3D-2 mini / Hunyuan3D-2 (detailed shape) or Hunyuan3D-2 multi-view (front/left/back/right fused); GLB/OBJ/S
+# Image to mesh generator (ws-image-to-mesh-generator) · version 23 · worker block, Python: def run(ctx)
+# Photos to 3D meshes on an NVIDIA GPU or the CPU: TripoSR (coloured), TripoSG (sharp shape, MIT), Hunyuan3D-2 mini / Hunyuan3D-2 (detailed shape) or Hunyuan3D-2 multi-view; GLB/OBJ/STL/PLY, previews.
 # Workspace: Gianluca De Novi's workspace · Author: Gianluca De Novi
 # Saved: 2026-11-30
 #
@@ -74,12 +74,12 @@
 #   c44         textarea  Compact upload 45 (View only) = ""
 #   c45         textarea  Compact upload 46 (View only) = ""
 #   c46         textarea  Compact upload 47 (View only) = ""
-# Runs on  NVIDIA GPU. Return a dict to fill the "result" output.
-# Packages torch[cuda], numpy, Pillow, trimesh, matplotlib (installed by the worker with pip when missing)
+# Runs on  Any worker, NVIDIA GPU. Return a dict to fill the "result" output.
+# Packages torch, numpy, Pillow, trimesh, matplotlib (installed by the worker with pip when missing)
 # EsaSim rewrites these lines from the block's definition each time it is saved: change the definition, not them.
 # ── end of EsaSim block header ────────────────────────────────────────
 
-"""Image to mesh: photographs become 3D meshes on the machine's NVIDIA GPU.
+"""Image to mesh: photographs become 3D meshes on the machine's NVIDIA GPU, or on its CPU (slower).
 
 Models
   TripoSR (VAST AI, MIT)                 one photo -> coloured mesh, a few seconds
@@ -346,11 +346,17 @@ def generate(ctx, p, update):
         o["safe"] = base if seen[base] == 1 else "%s_%d" % (base, seen[base])
 
     import torch
-    if not torch.cuda.is_available():
-        raise RuntimeError("These models need an NVIDIA GPU usable from PyTorch, and this machine has none.")
-    gpu = torch.cuda.get_device_name(0)
-    vram = torch.cuda.get_device_properties(0).total_memory / 1e9
-    update("preparing", "%d object%s with %s (%s quality) on %s, %.0f GB." % (len(objects), "s" if len(objects) != 1 else "", choice, quality, gpu, vram), 9)
+    if torch.cuda.is_available():
+        gpu = torch.cuda.get_device_name(0)
+        vram = torch.cuda.get_device_properties(0).total_memory / 1e9
+        where = "%s, %.0f GB" % (gpu, vram)
+    else:                                                           # no NVIDIA GPU: the CPU, in float32 (much slower)
+        threads = max(1, (os.cpu_count() or 2) - 2)                 # two threads left to the worker, so it keeps answering
+        torch.set_num_threads(threads)
+        gpu = "CPU (%d threads)" % threads
+        where = gpu + ": slower than a GPU, minutes per mesh"
+        ctx.log("No NVIDIA GPU here: the model runs on the CPU in float32 (much slower; the result is the same kind of mesh).")
+    update("preparing", "%d object%s with %s (%s quality) on %s." % (len(objects), "s" if len(objects) != 1 else "", choice, quality, where), 9)
 
     env = prepare_env(ctx, spec, update)
     out_root = pathlib.Path(ctx.folder) / "mesh_raw"
@@ -840,8 +846,12 @@ from PIL import Image
 from hy3dgen.rembg import BackgroundRemover
 from hy3dgen.shapegen import Hunyuan3DDiTFlowMatchingPipeline, FloaterRemover, DegenerateFaceRemover, FaceReducer
 print("ESASIM loading", cfg["model"], cfg["subfolder"], flush=True)
-pipe = Hunyuan3DDiTFlowMatchingPipeline.from_pretrained(cfg["model"], subfolder=cfg["subfolder"], use_safetensors=True, device="cuda")
-if cfg.get("flashvdm"):
+DEV = "cuda" if torch.cuda.is_available() else "cpu"
+if DEV == "cpu":
+    torch.set_num_threads(max(1, (os.cpu_count() or 2) - 2))
+pipe = Hunyuan3DDiTFlowMatchingPipeline.from_pretrained(cfg["model"], subfolder=cfg["subfolder"], use_safetensors=True, device=DEV,
+                                                        dtype=torch.float16 if DEV == "cuda" else torch.float32)
+if cfg.get("flashvdm") and DEV == "cuda":
     try:
         pipe.enable_flashvdm()
     except Exception as e:
@@ -851,7 +861,7 @@ if cfg.get("quant"):
         @staticmethod
         def log(t):
             print("ESASIM quant " + t, flush=True)
-    quantize_parts(_Log, torch, [("shape model", getattr(pipe, "model", None)), ("image encoder", getattr(pipe, "conditioner", None))], cfg["quant"], "nvidia")
+    quantize_parts(_Log, torch, [("shape model", getattr(pipe, "model", None)), ("image encoder", getattr(pipe, "conditioner", None))], cfg["quant"], "nvidia" if DEV == "cuda" else "cpu")
 rembg = BackgroundRemover()
 def prep(path):
     im = Image.open(path)
@@ -881,10 +891,11 @@ def run_hunyuan(ctx, env, spec, objects, q, variants, seed0, out_root, update):
             out = out_root / ("%s_%d.glb" % (o["safe"], v))
             jobs.append({"views": {k: str(im["path"]) for k, im in o["views"].items()}, "seed": seed0 + v, "out": str(out)})
             index.append((o, v, out))
-    vram = __import__("torch").cuda.get_device_properties(0).total_memory / 1e9
+    _t = __import__("torch")
+    vram = _t.cuda.get_device_properties(0).total_memory / 1e9 if _t.cuda.is_available() else 0
     cfg = {"repo": str(repo), "model": spec["repo"], "subfolder": spec["turbo"] if q["turbo"] else spec["sub"], "flashvdm": q["turbo"],
            "multiview": spec["views"] > 1, "steps": q["steps"], "octree": q["octree"], "faces": q["faces"],
-           "chunks": 20000 if vram >= 10 else 8000, "jobs": jobs, "quant": q.get("quant")}
+           "chunks": 20000 if vram >= 10 or not vram else 8000, "jobs": jobs, "quant": q.get("quant")}
     cfg_path = out_root / "hy3d_jobs.json"
     cfg_path.write_text(json.dumps(cfg), encoding="utf-8")
     script = out_root / "hy3d_run.py"
@@ -921,14 +932,17 @@ from huggingface_hub import snapshot_download
 from triposg.pipelines.pipeline_triposg import TripoSGPipeline
 print("ESASIM loading VAST-AI/TripoSG", flush=True)
 weights = snapshot_download(repo_id="VAST-AI/TripoSG", local_dir=cfg["weights"])
-pipe = TripoSGPipeline.from_pretrained(weights).to("cuda", torch.float16)
+DEV = "cuda" if torch.cuda.is_available() else "cpu"
+if DEV == "cpu":
+    torch.set_num_threads(max(1, (os.cpu_count() or 2) - 2))
+pipe = TripoSGPipeline.from_pretrained(weights).to(DEV, torch.float16 if DEV == "cuda" else torch.float32)
 if cfg.get("quant"):
     class _Log:
         @staticmethod
         def log(t):
             print("ESASIM quant " + t, flush=True)
     quantize_parts(_Log, torch, [("shape model", getattr(pipe, "transformer", None)), ("image encoder", getattr(pipe, "image_encoder_dinov2", None))],
-                   cfg["quant"], "nvidia")
+                   cfg["quant"], "nvidia" if DEV == "cuda" else "cpu")
 _session = []
 def cutout(path):
     im = Image.open(path)
@@ -965,7 +979,7 @@ for n, job in enumerate(cfg["jobs"]):
     image = prep(job["views"]["front"])
     t0 = time.time()
     with torch.no_grad():
-        out = pipe(image=image, generator=torch.Generator(device="cuda").manual_seed(job["seed"]), num_inference_steps=cfg["steps"],
+        out = pipe(image=image, generator=torch.Generator(device=DEV).manual_seed(job["seed"]), num_inference_steps=cfg["steps"],
                    guidance_scale=7.0, use_flash_decoder=False, dense_octree_depth=8, hierarchical_octree_depth=cfg["depth"]).samples[0]
     mesh = trimesh.Trimesh(np.asarray(out[0], dtype=np.float32), np.ascontiguousarray(out[1]))
     mesh = tidy(mesh, cfg["faces"])

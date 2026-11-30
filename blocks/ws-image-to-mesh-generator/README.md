@@ -1,17 +1,17 @@
 # Image to mesh generator
 
-Photos to 3D meshes on an NVIDIA GPU: TripoSR (coloured), TripoSG (sharp shape, MIT), Hunyuan3D-2 mini / Hunyuan3D-2 (detailed shape) or Hunyuan3D-2 multi-view (front/left/back/right fused); GLB/OBJ/S
+Photos to 3D meshes on an NVIDIA GPU or the CPU: TripoSR (coloured), TripoSG (sharp shape, MIT), Hunyuan3D-2 mini / Hunyuan3D-2 (detailed shape) or Hunyuan3D-2 multi-view; GLB/OBJ/STL/PLY, previews.
 
-Start it from the Mesh Studio view. Generate meshes sends the pictures in the run's own settings (compact, up to 1024 px) or live as messages. Or, for a run from the blueprint, give Image links (one per line) or wire pictures to Images and turn on Run without the View. Models: TripoSR (MIT, coloured mesh, seconds), TripoSG (VAST AI, MIT, 1.5B: sharp shape without colour, close to 8 GB of GPU memory; 8-bit weights leave room), Hunyuan3D-2 mini (detailed shape without colour, about 6 GB of GPU memory), Hunyuan3D-2 (the full 1.1B shape model, more detail), Hunyuan3D-2 multi-view (pictures of one object from the front, left, back and right fused into one shape). Hunyuan3D-2 is under the Tencent Hunyuan Community licence, which does not cover the EU, the UK or South Korea. Meshes without colours of their own get a grey satin-metal material in the GLB. Quantization: Original by default; 8-bit (dynamic or weights only) about halves the memory of the shape model and image encoder.
+Start it from the Mesh Studio view. Generate meshes sends the pictures in the run's own settings (compact, up to 1024 px) or live as messages. Or, for a run from the blueprint, give Image links (one per line) or wire pictures to Images and turn on Run without the View. Runs on an NVIDIA GPU when the worker has one, otherwise on the CPU in float32 (minutes per mesh instead of seconds). Models: TripoSR (MIT, coloured mesh, seconds), TripoSG (VAST AI, MIT, 1.5B: sharp shape without colour, close to 8 GB of GPU memory; 8-bit weights leave room), Hunyuan3D-2 mini (detailed shape without colour, about 6 GB of GPU memory), Hunyuan3D-2 (the full 1.1B shape model, more detail), Hunyuan3D-2 multi-view (pictures of one object from the front, left, back and right fused into one shape). Hunyuan3D-2 is under the Tencent Hunyuan Community licence, which does not cover the EU, the UK or South Korea. Meshes without colours of their own get a grey satin-metal material in the GLB. Quantization: Original by default; 8-bit (dynamic or weights only) about halves the memory of the shape model and image encoder.
 
 An [EsaSim](https://esacode.com/) blueprint block: it runs on a worker, in Python (`backend.py`, `def run(ctx)`).
 
 | | |
 |---|---|
-| Block | `ws-image-to-mesh-generator` · version 21 |
+| Block | `ws-image-to-mesh-generator` · version 23 |
 | Workspace | Gianluca De Novi's workspace |
 | Author | Gianluca De Novi |
-| Runs on | NVIDIA GPU |
+| Runs on | Any worker, NVIDIA GPU |
 
 ## Inputs
 
