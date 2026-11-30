@@ -1,5 +1,5 @@
 // ── EsaSim block ──────────────────────────────────────────────────────
-// Your meshes: see, download, delete (ws-your-meshes-see-download-delete) · version 3 · view, JavaScript: function render(ctx)
+// Your meshes: see, download, delete (ws-your-meshes-see-download-delete) · version 4 · view, JavaScript: function render(ctx)
 // Every mesh the runs made, kept across runs: a shaded preview, its size, downloads in each format, a large view, trash with Undo
 // Workspace: Gianluca De Novi's workspace · Author: Gianluca De Novi
 // Saved: 2026-11-30
@@ -27,10 +27,6 @@ function render(ctx) {
   var FONT = 'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
   var ACC = 'linear-gradient(135deg,#38bdf8,#2563eb)';
   var EXTS = ['glb', 'obj', 'stl', 'ply'];
-  // finishes for the meshes without colours of their own, in the 3D view and the large view: [key, label, colour, metal, rough]
-  var FIN = [['satin', 'Satin grey', '#6f747c', 0.85, 0.42], ['graphite', 'Graphite', '#3b3f46', 0.8, 0.45], ['steel', 'Steel', '#9aa1aa', 0.9, 0.3],
-    ['gold', 'Gold', '#d4a845', 1, 0.28], ['copper', 'Copper', '#b87348', 1, 0.35], ['clay', 'Clay', '#cfc8bd', 0, 0.85], ['blue', 'Blue', '#2f62c8', 0.15, 0.4],
-    ['own', 'As in the file', null, null, null]];
   var MIME = { glb: 'model/gltf-binary', obj: 'text/plain', stl: 'model/stl', ply: 'application/octet-stream' };
   var I = {
     dl: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
@@ -86,7 +82,7 @@ function render(ctx) {
     + '.mg.dk .mg-dl{background:var(--panel-2,#252632);border-color:var(--line,#2e2f3a);color:#93c5fd}.mg.dk .mg-dl.glb{background:' + ACC + ';color:#fff;border-color:transparent}'
     + '.mg.dk .mg-b{color:var(--ink-2,#b9b6c8)}.mg.dk .mg-b:hover{background:rgba(255,61,90,.2);color:#ff8fa3}.mg.dk .mg-toast{background:var(--panel-2,#252632)}'
     + '</style>';
-  ctx.el.innerHTML = css + '<div class="mg"><div class="mg-head"><div><b>Your meshes</b><br><span data-o="count"></span></div><div class="mg-fin" data-o="fin"></div></div>'
+  ctx.el.innerHTML = css + '<div class="mg"><div class="mg-head"><div><b>Your meshes</b><br><span data-o="count"></span></div></div>'
     + '<div class="mg-grid" data-o="grid"></div>'
     + '<div class="mg-lb" data-o="lb"><div class="mg-lbt"><span class="t" data-o="lbt"></span><button class="mg-b" data-o="lbdel" title="Trash (Delete)">' + I.bin + '</button><button class="mg-b" data-o="lbx" title="Close (Esc)">' + I.x + '</button></div>'
     + '<div class="mg-lbm"><button class="mg-nav l" data-o="lbl" title="Newer">' + I.l + '</button><div style="position:relative;width:100%;height:100%"><img data-o="lbimg" alt="" style="position:absolute;inset:0;margin:auto"><div class="mg-3d" data-o="lb3d"></div><div class="mg-3dmsg" data-o="lb3dmsg"></div></div><button class="mg-nav r" data-o="lbr" title="Older">' + I.r + '</button></div>'
@@ -98,7 +94,7 @@ function render(ctx) {
 
   // ---------------------------------------------------------------- kept with the view: deleted meshes, the numbering
   var st0 = ctx.state || {}, hidden = st0.hidden || {}, counter = +st0.counter || 0, names = st0.names || {};
-  var fin = st0.fin || { key: 'satin' };
+  var fin = (st0.fin && (st0.fin.color || st0.fin.reset)) ? st0.fin : { key: 'satin', color: '#6f747c', metalness: 0.85, roughness: 0.42 };
   function keep() {
     var keys = Object.keys(hidden); while (keys.length > 600) delete hidden[keys.shift()];
     var nk = Object.keys(names); while (nk.length > 600) delete names[nk.shift()];
@@ -251,14 +247,9 @@ function render(ctx) {
 
   // ---------------------------------------------------------------- the large view
   // ---------------------------------------------------------------- the finish (colour) of the meshes in 3D
-  function tint() {
-    if (fin.key === 'own') return { reset: true };
-    if (fin.key === 'custom') return { color: fin.color || '#6f747c', metalness: 0.6, roughness: 0.4 };
-    var f = FIN.filter(function (x) { return x[0] === fin.key; })[0] || FIN[0];
-    return { color: f[2], metalness: f[3], roughness: f[4] };
-  }
-  function sendTint() { try { if (typeof ctx.peer === 'function') ctx.peer('model-color', tint()); } catch (e) {} }
-  function tintScene(obj) {                                         // the large view: the same finish
+  // ---------------------------------------------------------------- the material chosen in the 3D view (its picker)
+  function tint() { return fin.reset ? { reset: true } : fin; }
+  function tintScene(obj) {                                         // the large view: the same material
     var t = tint();
     obj.traverse(function (m) {
       if (!m.isMesh || !m.material) return;
@@ -267,29 +258,11 @@ function render(ctx) {
         var u = x.userData || (x.userData = {});
         if (!u.own) u.own = { color: x.color.getHex(), metalness: x.metalness, roughness: x.roughness };
         var v = t.reset ? u.own : t;
-        x.color.set(v.color); if ('metalness' in x) x.metalness = v.metalness; if ('roughness' in x) x.roughness = v.roughness;
+        x.color.set(v.color); if ('metalness' in x && typeof v.metalness === 'number') x.metalness = v.metalness; if ('roughness' in x && typeof v.roughness === 'number') x.roughness = v.roughness;
       });
     });
   }
-  function drawFin() {
-    var host = o('fin'); host.innerHTML = '<small>Colour in 3D</small>';
-    FIN.forEach(function (f) {
-      var b = document.createElement('button'); b.type = 'button'; b.className = 'mg-sw' + (f[0] === 'own' ? ' own' : '') + (fin.key === f[0] ? ' on' : '');
-      if (f[2]) b.style.background = 'radial-gradient(circle at 35% 30%,#fff8,transparent 45%),' + f[2];
-      b.title = f[1];
-      b.onclick = function () { fin = { key: f[0] }; keep(); drawFin(); applyFin(); };
-      host.appendChild(b);
-    });
-    var c = document.createElement('label'); c.className = 'mg-cust' + (fin.key === 'custom' ? ' on' : ''); c.title = 'Any colour';
-    if (fin.key === 'custom') c.style.background = fin.color;
-    else c.style.background = 'conic-gradient(from 90deg,#fff,#888,#fff)';
-    var inp = document.createElement('input'); inp.type = 'color'; inp.value = fin.color || '#6f747c';
-    inp.oninput = function () { fin = { key: 'custom', color: inp.value }; c.style.background = inp.value; applyFin(); };
-    inp.onchange = function () { keep(); drawFin(); };
-    c.appendChild(inp); host.appendChild(c);
-  }
-  function applyFin() { sendTint(); if (V3 && V3.obj) tintScene(V3.obj); }
-  try { ctx.on('peer', function (topic) { if (topic === 'model-ready') sendTint(); }); } catch (e) {}
+  try { ctx.on('peer', function (topic, d) { if (topic === 'model-color' && d) { fin = d; keep(); if (V3 && V3.obj) tintScene(V3.obj); } }); } catch (e) {}
 
   var lb = { it: null }, sel3d = null;
   // A click on a mesh: the 3D view next to this one shows it when it holds it (the meshes of the latest run); a mesh of
@@ -298,7 +271,6 @@ function render(ctx) {
     var f = it.files.glb;
     if (f && it.run === runId() && typeof ctx.peer === 'function') {
       try { ctx.peer('model-pick', { name: f.name }); } catch (e) {}
-      setTimeout(sendTint, 300);
       sel3d = it.key; layout();
       toast('Mesh #' + it.n + ' is in the 3D view', false);
       return;
@@ -393,5 +365,6 @@ function render(ctx) {
     order.forEach(function (it) { if (it.pic) try { URL.revokeObjectURL(it.pic); } catch (e) {} });
     try { if (root && root.parentNode) root.parentNode.removeChild(root); } catch (e) {}
   } };
-  theme(); drawFin(); update(); setTimeout(sendTint, 1500);
+  theme(); update();
+  try { if (typeof ctx.peer === 'function') ctx.peer('model-color?', {}); } catch (e) {}
 }

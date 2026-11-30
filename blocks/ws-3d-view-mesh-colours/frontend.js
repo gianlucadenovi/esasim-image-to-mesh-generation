@@ -1,5 +1,5 @@
 // ── EsaSim block ──────────────────────────────────────────────────────
-// 3D view (mesh colours) (ws-3d-view-mesh-colours) · version 2 · view, JavaScript: function render(ctx)
+// 3D view (mesh colours) (ws-3d-view-mesh-colours) · version 3 · view, JavaScript: function render(ctx)
 // The project's 3D view: draws whatever the project gives it (scenes, 3D files, live positions, robots with any number of joints, several at once, fleets, rockets, vehicles), with the models, textures a
 // Workspace: Gianluca De Novi's workspace · Author: Gianluca De Novi
 // Saved: 2026-11-30
@@ -732,12 +732,15 @@ function render(ctx) {
   FILES.state = { name: '', ready: false };
   function modelState(name, ready) {
     FILES.state = { name: name, ready: ready };
-    if (ready) setTimeout(applyTint, 0);                   // once the loaded models are in the scene
+    if (ready) setTimeout(function () { applyTint(); finBar.style.display = FILES.all.length ? 'flex' : 'none'; }, 0);
     if (name && typeof ctx.peer === 'function') ctx.peer(ready ? 'model-ready' : 'model-loading', { name: name });
   }
-  // A colour for the models without colours or a texture of their own, sent by another view of the page ('model-color':
-  // {color: '#rrggbb', metalness, roughness}, or {reset: true} for the file's own material); kept for the next models.
-  FILES.tint = null;
+  // The material of the 3D files without colours or a texture of their own: a picker at the top of the view (satin grey
+  // by default), also set by another view of the page ('model-color': {color, metalness, roughness} or {reset: true}).
+  var FIN = [['satin', 'Satin grey', '#6f747c', 0.85, 0.42], ['graphite', 'Graphite', '#3b3f46', 0.8, 0.45], ['steel', 'Steel', '#9aa1aa', 0.9, 0.3],
+    ['gold', 'Gold', '#d4a845', 1, 0.28], ['copper', 'Copper', '#b87348', 1, 0.35], ['clay', 'Clay', '#cfc8bd', 0, 0.85], ['blue', 'Blue', '#2f62c8', 0.15, 0.4],
+    ['own', 'As in the file', null, null, null]];
+  FILES.tint = (ctx.state || {}).tint || { key: 'satin', color: '#6f747c', metalness: 0.85, roughness: 0.42 };
   function applyTint() {
     if (!FILES.root) return;
     FILES.root.traverse(function (o) {
@@ -753,9 +756,38 @@ function render(ctx) {
       });
     });
   }
+  var finBar = document.createElement('div');
+  finBar.style.cssText = 'position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:6;display:none;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;background:rgba(14,18,26,.72);border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(8px);font:12px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#e8ecf2;pointer-events:auto';
+  el.appendChild(finBar);
+  function setTint(t, send) {
+    FILES.tint = t; applyTint(); drawFin(); keepView(true);
+    if (send && typeof ctx.peer === 'function') { try { ctx.peer('model-color', t); } catch (e) { } }
+  }
+  function drawFin() {
+    finBar.innerHTML = '<span style="opacity:.8;margin-right:2px">Material</span>';
+    var cur = (FILES.tint && FILES.tint.key) || (FILES.tint && FILES.tint.reset ? 'own' : 'custom');
+    var ring = function (on) { return on ? '0 0 0 2px #38bdf8,' : ''; };
+    FIN.forEach(function (f) {
+      var b = document.createElement('button'); b.type = 'button'; b.title = f[1];
+      b.style.cssText = 'width:20px;height:20px;border-radius:50%;padding:0;cursor:pointer;border:2px solid ' + (cur === f[0] ? '#fff' : 'rgba(255,255,255,.3)') + ';box-shadow:' + ring(cur === f[0]) + 'inset 0 -4px 8px rgba(0,0,0,.35),inset 0 3px 6px rgba(255,255,255,.3);background:'
+        + (f[2] ? 'radial-gradient(circle at 35% 30%,#fff8,transparent 45%),' + f[2] : 'conic-gradient(#e94f4f,#f2c14e,#4fc36b,#3d8ef0,#a35be0,#e94f4f)');
+      b.onclick = function () { setTint(f[2] ? { key: f[0], color: f[2], metalness: f[3], roughness: f[4] } : { key: 'own', reset: true }, true); };
+      finBar.appendChild(b);
+    });
+    var c = document.createElement('label'); c.title = 'Any colour';
+    c.style.cssText = 'position:relative;width:20px;height:20px;border-radius:50%;overflow:hidden;cursor:pointer;border:2px ' + (cur === 'custom' ? 'solid #fff' : 'dashed rgba(255,255,255,.6)') + ';box-shadow:' + ring(cur === 'custom') + 'none;background:'
+      + (cur === 'custom' ? FILES.tint.color : 'conic-gradient(from 90deg,#fff,#888,#fff)');
+    var inp = document.createElement('input'); inp.type = 'color'; inp.value = (cur === 'custom' && FILES.tint.color) || '#6f747c';
+    inp.style.cssText = 'position:absolute;inset:-6px;width:36px;height:36px;border:0;padding:0;opacity:0;cursor:pointer';
+    inp.oninput = function () { FILES.tint = { key: 'custom', color: inp.value, metalness: 0.6, roughness: 0.4 }; c.style.background = inp.value; applyTint(); };
+    inp.onchange = function () { setTint({ key: 'custom', color: inp.value, metalness: 0.6, roughness: 0.4 }, true); };
+    c.appendChild(inp); finBar.appendChild(c);
+  }
+  drawFin();
   if (ctx.on) ctx.on('peer', function (topic, d) {
     if (topic === 'model-state?' && FILES.state.name) ctx.peer(FILES.state.ready ? 'model-ready' : 'model-loading', { name: FILES.state.name });
-    else if (topic === 'model-color' && d) { FILES.tint = d; applyTint(); }
+    else if (topic === 'model-color' && d) setTint(d, false);
+    else if (topic === 'model-color?' && typeof ctx.peer === 'function') ctx.peer('model-color', FILES.tint);
   });
   function shortName(n) { return String(n).replace(/\.(glb|gltf|obj|stl|ply)$/i, '').replace(/_anatomy$/i, ''); }
   function loadFiles(list) {
@@ -11698,7 +11730,7 @@ function render(ctx) {
     if (!ctx.saveState) return;
     if (!now && performance.now() - saveAt < 1000) return;
     saveAt = performance.now();
-    ctx.saveState({ cam: { p: camera.position.toArray(), t: controls.target.toArray(), q: camera.quaternion.toArray(), flying: flying }, speed: speed, model: FILES.sel, partsMin: PARTS.min,
+    ctx.saveState({ cam: { p: camera.position.toArray(), t: controls.target.toArray(), q: camera.quaternion.toArray(), flying: flying }, speed: speed, model: FILES.sel, partsMin: PARTS.min, tint: FILES.tint,
       fleet: { routes: FLEET.routes, heat: FLEET.heat, cine: FLEET.cine, labels: FLEET.labels }, rkcam: RK.cam, crcam: CR.cam, vgcam: VG.cam, hmcam: HM.camPicked || 'director', sound: AUD.on, voice: AUD.voice, voiceName: AUD.voiceName || null });
   }
   controls.addEventListener('end', function () { keepView(true); });

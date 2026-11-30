@@ -14,7 +14,7 @@
         {
             "name": "1 · Image to mesh studio",
             "file": "blueprints/1-image-to-mesh-studio.json",
-            "published_version": 31,
+            "published_version": 32,
             "nodes": 4
         }
     ],
@@ -31,12 +31,12 @@
         },
         {
             "id": "ws-your-meshes-see-download-delete",
-            "version": 3,
+            "version": 4,
             "name": "Your meshes: see, download, delete"
         },
         {
             "id": "ws-3d-view-mesh-colours",
-            "version": 2,
+            "version": 3,
             "name": "3D view (mesh colours)"
         }
     ]
