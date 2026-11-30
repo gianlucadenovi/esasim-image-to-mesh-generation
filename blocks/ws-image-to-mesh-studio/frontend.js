@@ -1,8 +1,8 @@
 // ── EsaSim block ──────────────────────────────────────────────────────
-// Image to Mesh Studio (ws-image-to-mesh-studio) · version 12 · view, JavaScript: function render(ctx)
+// Image to Mesh Studio (ws-image-to-mesh-studio) · version 13 · view, JavaScript: function render(ctx)
 // Choose photos and a model, press Generate meshes: several photos of one object become one mesh (multi-view); shaded previews and GLB/OBJ/STL/PLY downloads.
 // Workspace: Gianluca De Novi's workspace · Author: Gianluca De Novi
-// Saved: 2026-11-14
+// Saved: 2026-11-30
 //
 // Inputs   ctx.input("id") gives { files, stream }; ctx.rows("id"), ctx.json("id"), ctx.text("id")
 //   glb         Files (glb)               Meshes (GLB) · several · optional
@@ -27,9 +27,25 @@ function render(ctx) {
     'TripoSR': 'Fast coloured mesh from one photo (VAST AI, MIT licence). Softer geometry than Hunyuan3D-2. Several pictures make several separate meshes.',
     'Hunyuan3D-2 multi-view': 'ONE mesh from up to four photos of the same object: front, left, back and right (Tencent, 1.1B). Check each photo\'s side below; extra photos are marked "not used". Same licence as Hunyuan3D-2 mini.'
   };
+  // quantization: the values the generator takes; each model's parts [billions of parameters, share in Linear layers],
+  // the rest and the bytes per weight it computes in (estimates: the run's log gives the measured sizes)
+  var QV = { original: "Original (the model's own precision)", dyn8: '8-bit dynamic (weights and activations)', w8: '8-bit weights' };
+  var QNAME = { original: 'Original', dyn8: '8-bit dynamic', w8: '8-bit weights' };
+  var QM = {
+    'Hunyuan3D-2 mini': { fmt: 'FP16', bytes: 2, parts: [[0.6, 0.95], [0.3, 0.97]], rest: 0.1 },
+    'TripoSR': { fmt: 'FP32', bytes: 4, parts: [[0.33, 0.92], [0.09, 0.97]], rest: 0.0 },
+    'Hunyuan3D-2 multi-view': { fmt: 'FP16', bytes: 2, parts: [[1.1, 0.95], [0.3, 0.97]], rest: 0.1 }
+  };
+  function qsize(m, mode) {
+    var gb = (m.rest || 0) * m.bytes;
+    m.parts.forEach(function (p) { var lin = p[0] * p[1]; gb += mode === 'original' ? p[0] * m.bytes : lin * 1.03 + (p[0] - lin) * m.bytes; });
+    return gb;
+  }
+  function gbs(x) { return (x < 1 ? Math.round(x * 100) / 100 : Math.round(x * 10) / 10) + ' GB'; }
   var st = ctx.state || {};
-  var settings = Object.assign({ model: 'Hunyuan3D-2 mini', quality: 'balanced', candidates: 1, compact: true }, st.settings || {});
+  var settings = Object.assign({ model: 'Hunyuan3D-2 mini', quality: 'balanced', candidates: 1, compact: true, quant: 'original' }, st.settings || {});
   if (!MODELS[settings.model]) settings.model = 'Hunyuan3D-2 mini';
+  if (!QV[settings.quant]) settings.quant = 'original';
   var sources = Array.isArray(st.sources) ? st.sources.filter(function (s) { return s && s.data; }) : [];
   var session = st.session || '', manifest = st.manifest || null;
   var busy = false, notice = '', sentAt = {}, seenReq = {}, sending = false, cards = {};
@@ -47,8 +63,10 @@ function render(ctx) {
     + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px">'
     + '<label class="viz-small">Model<select id="ms-model" class="viz-in" style="display:block;width:100%;margin-top:5px"><option>Hunyuan3D-2 mini</option><option>TripoSR</option><option>Hunyuan3D-2 multi-view</option></select></label>'
     + '<label class="viz-small">Quality<select id="ms-quality" class="viz-in" style="display:block;width:100%;margin-top:5px"><option value="fast">Fast</option><option value="balanced">Balanced</option><option value="high">High (slower)</option></select></label>'
-    + '<label class="viz-small" id="ms-varlabel">Variations per object<input id="ms-var" class="viz-in" type="number" min="1" max="4" style="display:block;width:100%;box-sizing:border-box;margin-top:5px"></label></div>'
+    + '<label class="viz-small" id="ms-varlabel">Variations per object<input id="ms-var" class="viz-in" type="number" min="1" max="4" style="display:block;width:100%;box-sizing:border-box;margin-top:5px"></label>'
+    + '<label class="viz-small">Quantization<select id="ms-quant" class="viz-in" style="display:block;width:100%;margin-top:5px"></select></label></div>'
     + '<div id="ms-info" class="viz-small viz-muted" style="padding:9px 10px;border-radius:8px;background:var(--panel-2)"></div>'
+    + '<div id="ms-qinfo" class="viz-small viz-muted" style="padding:0 2px"></div>'
     + '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button id="ms-go" class="viz-btn primary" style="padding:10px 18px;font-weight:650">Generate meshes</button><button id="ms-compact" class="viz-btn" type="button" style="display:none" title="Sends the pictures (up to 512 px) inside the run\'s own settings. Generate meshes does this by default">Send compactly</button><span id="ms-hint" class="viz-small viz-muted"></span></div></div>'
     + '<div class="viz-tile" style="display:flex;flex-direction:column;gap:8px;padding:13px"><div style="display:flex;gap:10px;align-items:center"><div id="ms-spin" style="display:none;width:24px;height:24px;flex:none;border:3px solid #adb8c54d;border-top-color:var(--accent,#2f4ae0);border-radius:50%;animation:msspin .8s linear infinite"></div><div style="flex:1;min-width:0"><strong id="ms-phase">Ready</strong><div id="ms-msg" class="viz-small viz-muted">Nothing runs until you press Generate meshes.</div></div><b id="ms-pct" class="viz-small">0%</b></div>'
     + '<div style="height:7px;background:#adb8c52b;border-radius:8px;overflow:hidden"><div id="ms-bar" style="width:0%;height:100%;background:var(--accent,#2f4ae0);transition:width .25s"></div></div>'
@@ -160,8 +178,18 @@ function render(ctx) {
 
   // ---------------------------------------------------------------------------------------------- settings
   $('model').value = settings.model; $('quality').value = settings.quality; $('var').value = settings.candidates;
-  $('model').onchange = function () { settings.model = this.value; if (multi()) autoViews(); persist(); paintPics(); paint(); };
+  $('model').onchange = function () { settings.model = this.value; if (multi()) autoViews(); persist(); paintPics(); paint(); paintQuant(); };
   $('quality').onchange = function () { settings.quality = this.value; persist(); };
+  function paintQuant() {                                          // each setting with the model's size, and what it is
+    var m = QM[settings.model];
+    $('quant').innerHTML = ['original', 'dyn8', 'w8'].map(function (k) {
+      return '<option value="' + k + '"' + (k === settings.quant ? ' selected' : '') + '>' + QNAME[k] + ' · ' + (k === 'original' ? '' : '≈ ') + gbs(qsize(m, k)) + '</option>';
+    }).join('');
+    $('qinfo').textContent = settings.model + ' is stored and runs in ' + m.fmt + ': ' + gbs(qsize(m, 'original')) + ' of weights; 8-bit makes that about ' + gbs(qsize(m, 'w8'))
+      + '. These models are small: keep Original unless the GPU is short of memory (quality drops a little; 4-bit is not offered for them).';
+  }
+  $('quant').onchange = function () { settings.quant = this.value; persist(); };
+  paintQuant();
   $('var').onchange = function () { settings.candidates = Math.max(1, Math.min(4, Math.floor(+this.value) || 1)); this.value = settings.candidates; persist(); };
 
   function advice() {
@@ -213,7 +241,7 @@ function render(ctx) {
       sentAt = {}; seenReq = {}; cards = {}; $('results').replaceChildren();
       return persist().then(function () {
         return ctx.run({ params: { generator: { launch: true, session: session, upload_manifest: JSON.stringify(manifest),
-          compact_count: 0, model: settings.model, quality: settings.quality, candidates: settings.candidates } } });
+          compact_count: 0, model: settings.model, quality: settings.quality, candidates: settings.candidates, quant: QV[settings.quant] } } });
       });
     }).then(function () { busy = false; notice = ''; paint(); }, function (e) {
       busy = false; notice = (e && e.message) || 'Could not start the run.'; paint();
@@ -222,7 +250,7 @@ function render(ctx) {
 
   // Compact upload: the pictures, re-encoded smaller, travel in the run's own settings (pieces of SLOT characters):
   // no live messages needed.
-  var SLOTS = 48, SLOT = 4000, RUN_SLOTS = 24;
+  var SLOTS = 47, SLOT = 4000, RUN_SLOTS = 23;
   function shrink(s, side, q) {
     return new Promise(function (resolve) {
       var im = new Image();
@@ -276,9 +304,9 @@ function render(ctx) {
     var bad = problems(); if (bad) { notice = bad; paint(); return; }
     if (!packed || packKey !== payloadKey()) { notice = 'Preparing the pictures… press Generate meshes again in a moment.'; prepack().catch(function () {}); paint(); return; }
     var r = packed;
-    // EsaSim takes at most 30 settings per run: 6 here plus only the pieces actually used (at most RUN_SLOTS)
+    // EsaSim takes at most 30 settings per run: 7 here plus only the pieces actually used (at most RUN_SLOTS)
     var count = Math.ceil(r.json.length / SLOT);
-    var gen = { launch: true, compact_count: count, compact_len: r.json.length, model: settings.model, quality: settings.quality, candidates: settings.candidates };
+    var gen = { launch: true, compact_count: count, compact_len: r.json.length, model: settings.model, quality: settings.quality, candidates: settings.candidates, quant: QV[settings.quant] };
     for (var k = 0; k < count; k++) gen['c' + String(k).padStart(2, '0')] = r.json.slice(k * SLOT, (k + 1) * SLOT);
     busy = true; notice = 'Starting the run…'; paint();
     // the new run shows the view again from the state saved now: keep the pictures and choices for it

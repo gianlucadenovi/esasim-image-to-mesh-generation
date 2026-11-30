@@ -3,11 +3,11 @@
     "version": "1",
     "name": "Image to mesh generator",
     "category": "AI",
-    "icon": "cpu",
+    "icon": "code",
     "side": "backend",
     "customizable": true,
     "summary": "Photos to 3D meshes on an NVIDIA GPU: TripoSR (coloured), Hunyuan3D-2 mini (detailed shape) or Hunyuan3D-2 multi-view (front/left/back/right fused); GLB/OBJ/STL/PLY, shaded previews.",
-    "help": "Start it from the Mesh Studio view. Generate meshes sends the pictures in the run's own settings (compact, up to 1024 px) or live as messages. Or, for a run from the blueprint, give Image links (one per line) or wire pictures to Images and turn on Run without the View. Models: TripoSR (MIT, coloured mesh, seconds), Hunyuan3D-2 mini (detailed shape without colour, about 6 GB of GPU memory), Hunyuan3D-2 multi-view (pictures of one object from the front, left, back and right fused into one shape). Hunyuan3D-2 is under the Tencent Hunyuan Community licence, which does not cover the EU, the UK or South Korea.",
+    "help": "Start it from the Mesh Studio view. Generate meshes sends the pictures in the run's own settings (compact, up to 1024 px) or live as messages. Or, for a run from the blueprint, give Image links (one per line) or wire pictures to Images and turn on Run without the View. Models: TripoSR (MIT, coloured mesh, seconds), Hunyuan3D-2 mini (detailed shape without colour, about 6 GB of GPU memory), Hunyuan3D-2 multi-view (pictures of one object from the front, left, back and right fused into one shape). Hunyuan3D-2 is under the Tencent Hunyuan Community licence, which does not cover the EU, the UK or South Korea. Quantization: Original by default; 8-bit (dynamic or weights only) about halves the memory of the shape model and image encoder.",
     "inputs": [
         {
             "id": "images",
@@ -94,6 +94,19 @@
             "help": "TripoSR: surface resolution 192 / 256 / 320. Hunyuan3D-2: turbo 5 steps / 30 steps / 50 steps at a finer octree"
         },
         {
+            "key": "quant",
+            "label": "Quantization",
+            "type": "select",
+            "default": "Original (the model's own precision)",
+            "options": [
+                "Original (the model's own precision)",
+                "8-bit dynamic (weights and activations)",
+                "8-bit weights",
+                "4-bit weights (NVIDIA GPU)"
+            ],
+            "help": "Original keeps the model as published (recommended: these models are small, 1 to 3 GB). 8-bit about halves the memory of the shape model and the image encoder; 4-bit is not offered for them and becomes 8-bit. The log gives the size before and after"
+        },
+        {
             "key": "candidates",
             "label": "Variations per object (Hunyuan3D-2)",
             "type": "number",
@@ -153,7 +166,7 @@
             "type": "number",
             "default": 0,
             "min": 0,
-            "max": 48
+            "max": 47
         },
         {
             "key": "compact_len",
@@ -443,12 +456,6 @@
             "label": "Compact upload 47 (View only)",
             "type": "textarea",
             "default": ""
-        },
-        {
-            "key": "c47",
-            "label": "Compact upload 48 (View only)",
-            "type": "textarea",
-            "default": ""
         }
     ],
     "hardware": [
@@ -462,6 +469,6 @@
         "matplotlib"
     ],
     "esasim": {
-        "version": 14
+        "version": 16
     }
 }

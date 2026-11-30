@@ -1,8 +1,8 @@
 # ── EsaSim block ──────────────────────────────────────────────────────
-# Image to mesh generator (ws-image-to-mesh-generator) · version 14 · machine block, Python: def run(ctx)
+# Image to mesh generator (ws-image-to-mesh-generator) · version 16 · worker block, Python: def run(ctx)
 # Photos to 3D meshes on an NVIDIA GPU: TripoSR (coloured), Hunyuan3D-2 mini (detailed shape) or Hunyuan3D-2 multi-view (front/left/back/right fused); GLB/OBJ/STL/PLY, shaded previews.
 # Workspace: Gianluca De Novi's workspace · Author: Gianluca De Novi
-# Saved: 2026-11-14
+# Saved: 2026-11-30
 #
 # Inputs   ctx.inputs["id"] is a list of files: .path .name .size .read_text() .read_json()
 #   images      Files (png, jpg, jpeg, webp) Images (optional) · several · optional · Pictures for a run started from the blueprint (with Run without the View on)
@@ -16,6 +16,7 @@
 # Settings ctx.params["key"]
 #   model       select    Model = "Hunyuan3D-2 mini" of TripoSR | Hunyuan3D-2 mini | Hunyuan3D-2 multi-view
 #   quality     select    Quality = "balanced" of fast | balanced | high
+#   quant       select    Quantization = "Original (the model's own precision)" of Original (the model's own precision) | 8-b…
 #   candidates  number    Variations per object (Hunyuan3D-2) = 1
 #   seed        number    Seed = 1234
 #   formats     text      Mesh formats = "glb,obj,stl,ply"
@@ -73,7 +74,6 @@
 #   c44         textarea  Compact upload 45 (View only) = ""
 #   c45         textarea  Compact upload 46 (View only) = ""
 #   c46         textarea  Compact upload 47 (View only) = ""
-#   c47         textarea  Compact upload 48 (View only) = ""
 # Runs on  NVIDIA GPU. Return a dict to fill the "result" output.
 # Packages torch[cuda], numpy, Pillow, trimesh, matplotlib (installed by the worker with pip when missing)
 # EsaSim rewrites these lines from the block's definition each time it is saved: change the definition, not them.
@@ -351,6 +351,11 @@ def generate(ctx, p, update):
     env = prepare_env(ctx, spec, update)
     out_root = pathlib.Path(ctx.folder) / "mesh_raw"
     out_root.mkdir(parents=True, exist_ok=True)
+    q = dict(q)
+    q["quant"] = quant_mode(p.get("quant"))
+    if q["quant"] == "w4":
+        ctx.log("Quantization: 4-bit is not offered for the mesh models (small, and computing in 16 or 32 bits): 8-bit weights instead.")
+        q["quant"] = "w8"
     t_all = time.time()
     if spec["kind"] == "triposr":
         raw = run_triposr(ctx, env, objects, q, out_root, update)
@@ -525,6 +530,9 @@ def stream(ctx, cmd, env, cwd, on_line):
         if not line:
             continue
         tail = (tail + [line])[-15:]
+        if line.startswith("ESASIM quant "):
+            ctx.log(line[13:])
+            continue
         on_line(line)
     rc = proc.wait()
     if rc:
@@ -539,6 +547,10 @@ def run_triposr(ctx, env, objects, q, out_root, update):
     paths = [str(o["views"]["front"]["path"]) for o in objects]
     cmd = [sys.executable, str(repo / "run.py")] + paths + ["--output-dir", str(out_root), "--model-save-format", "glb",
                                                             "--mc-resolution", str(q["mc"]), "--foreground-ratio", "0.85"]
+    if q.get("quant"):                                                # the same run.py, its model quantized as it loads
+        runner = out_root / "tsr_quant_run.py"
+        runner.write_text(QUANT_SRC + TSR_RUNNER, encoding="utf-8")
+        cmd = [sys.executable, str(runner), q["quant"], str(repo / "run.py")] + cmd[2:]
     update("generating", "TripoSR: %d picture%s (background removal, then reconstruction)…" % (len(paths), "s" if len(paths) != 1 else ""), 12)
     t0, state = time.time(), {"n": 0}
 
@@ -561,6 +573,222 @@ def run_triposr(ctx, env, objects, q, out_root, update):
 
 
 # ------------------------------------------------------------------------------------------------ Hunyuan3D-2
+QUANT_SRC = r'''import os
+# ---------------------------------------------------------------- quantization (shared by EsaSim's generative blocks)
+# Original: the model as published. 8-bit dynamic: Linear layers with int8 weights, activations quantized on the fly
+# (torchao; PyTorch's own on a CPU without it). 8-bit weights / 4-bit weights: weight-only (torchao; 4-bit on NVIDIA only).
+# Small parts (under 30M parameters) and decoders (VAE, vocoder) stay as they are.
+QUANT_ORIGINAL = "Original (the model's own precision)"
+QUANT_OPTIONS = [QUANT_ORIGINAL, "8-bit dynamic (weights and activations)", "8-bit weights", "4-bit weights (NVIDIA GPU)"]
+
+
+def quant_mode(value):
+    s = str(value or "").strip().lower()
+    if s.startswith("8-bit dyn") or s in ("dyn8", "int8 dynamic", "dynamic"):
+        return "dyn8"
+    if s.startswith("8") or s in ("w8", "int8"):
+        return "w8"
+    if s.startswith("4") or s in ("w4", "int4", "nf4"):
+        return "w4"
+    return None
+
+
+QUANT_NAMES = {"dyn8": "8-bit dynamic", "w8": "8-bit weights", "w4": "4-bit weights"}
+
+
+def quant_dtype(torch, mode, kind, dtype):
+    """The dtype to load the model in: 4-bit weights on an NVIDIA GPU compute in bfloat16."""
+    return torch.bfloat16 if mode == "w4" and kind == "nvidia" else dtype
+
+
+def _torchao(ctx):
+    """torchao in a folder of its own (no dependencies: it never changes this worker's torch), installed once."""
+    import importlib
+    import subprocess
+    import sys
+    try:
+        import torchao  # noqa: F401
+        from torchao.quantization import quantize_  # noqa: F401
+        return True
+    except Exception:
+        pass
+    try:
+        from importlib.metadata import version
+        tv = version("torch")
+    except Exception:
+        tv = "unknown"
+    base = os.environ.get("ESASIM_DATA_DIR") or os.environ.get("HF_HOME") or os.path.expanduser("~")
+    folder = os.path.join(base, "esasim-torchao", "torch-" + "".join(c if c.isalnum() or c == "." else "-" for c in tv))
+    marker = os.path.join(folder, ".ready")
+    if not os.path.exists(marker):
+        ctx.log("Installing torchao for quantization (once per worker)...")
+        os.makedirs(folder, exist_ok=True)
+        r = subprocess.run([sys.executable, "-m", "pip", "install", "--upgrade", "--disable-pip-version-check", "--no-input",
+                            "--prefer-binary", "--target", folder, "--no-deps", "torchao"], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace")
+        if r.returncode != 0:
+            ctx.log("torchao could not be installed: %s" % ((r.stderr or r.stdout).strip().splitlines() or ["?"])[-1][:300])
+            return False
+        open(marker, "w").close()
+    if folder not in sys.path:
+        sys.path.insert(0, folder)
+    try:
+        importlib.invalidate_caches()
+        import torchao  # noqa: F401
+        from torchao.quantization import quantize_  # noqa: F401
+        return True
+    except Exception as e:
+        ctx.log("torchao does not load with this torch (%s): %s" % (tv, str(e).splitlines()[0][:300] if str(e) else type(e).__name__))
+        return False
+
+
+def _ao_config(mode):
+    from torchao import quantization as q
+    names = {"dyn8": ("Int8DynamicActivationInt8WeightConfig", "int8_dynamic_activation_int8_weight"),
+             "w8": ("Int8WeightOnlyConfig", "int8_weight_only"), "w4": ("Int4WeightOnlyConfig", "int4_weight_only")}[mode]
+    for n in names:
+        f = getattr(q, n, None)
+        if f is None:
+            continue
+        if mode != "w4":
+            return f()
+        try:                                                    # tinygemm: CUDA, bfloat16, no extra package
+            return f(group_size=128, int4_packing_format="tile_packed_to_4d")
+        except TypeError:
+            return f(group_size=128)
+    raise RuntimeError("this torchao has no %s" % names[0])
+
+
+def _quantize_on_gpu(torch, m, cfg):
+    """4-bit: each group of Linear layers brought to the GPU in bfloat16 and quantized there, one group at a time (no
+    full-size copy of the model on the GPU); then the rest of the module follows."""
+    from torchao.quantization import quantize_
+    lin = torch.nn.Linear
+    for parent in list(m.modules()):
+        kids = [c for c in parent.children() if type(c) is lin]
+        if not kids:
+            continue
+        for c in kids:
+            c.to(device="cuda", dtype=torch.bfloat16)
+        quantize_(parent, cfg, filter_fn=lambda mod, fqn: type(mod) is lin and "." not in fqn)
+    m.to(device="cuda", dtype=torch.bfloat16)
+
+
+def _tensor_bytes(t):
+    """Bytes of a tensor; a quantized tensor subclass (torchao) counts the tensors it is made of."""
+    flat = getattr(t, "__tensor_flatten__", None)
+    if flat is not None and type(t).__name__ not in ("Tensor", "Parameter"):
+        try:
+            names = flat()[0]
+            return sum(_tensor_bytes(getattr(t, a)) for a in names if getattr(t, a, None) is not None)
+        except Exception:
+            pass
+    return t.numel() * t.element_size()
+
+
+def module_bytes(m):
+    """Memory of a module's weights as they are now (quantized weights count their packed size)."""
+    total = sum(_tensor_bytes(t) for t in list(m.parameters()) + list(m.buffers()))
+    for sub in m.modules():                                     # torch.ao dynamic Linear: packed int8 weights
+        pk = getattr(sub, "_packed_params", None)
+        if pk is not None:
+            try:
+                w, b = pk._weight_bias()
+                total += w.numel() + (b.numel() * b.element_size() if b is not None else 0)
+            except Exception:
+                pass
+    return total
+
+
+def quantize_parts(ctx, torch, parts, mode, kind):
+    """Quantize the large parts of a model in place. parts: [(name, module)]; kind: nvidia, cpu or tenstorrent.
+    Returns (mode used or None, bytes before, bytes after). Everything that cannot be done is said in the log."""
+    if not mode:
+        return None, 0, 0
+    if kind == "tenstorrent":
+        ctx.log("Quantization: not on the Tenstorrent chip yet; the model runs as it is.")
+        return None, 0, 0
+    if mode == "w4" and kind != "nvidia":
+        ctx.log("Quantization: 4-bit weights need an NVIDIA GPU; on this %s, 8-bit weights instead." % kind.upper())
+        mode = "w8"
+    big = [(n, m) for n, m in parts if m is not None and isinstance(m, torch.nn.Module)
+           and sum(p.numel() for p in m.parameters()) >= 30e6]
+    if not big:
+        ctx.log("Quantization: no part of this model is large enough to be worth it; it runs as it is.")
+        return None, 0, 0
+    before = sum(module_bytes(m) for _, m in big)
+    if mode == "w4":                                            # 4-bit weights must stay on the GPU: do they fit?
+        try:
+            free = torch.cuda.mem_get_info()[0]
+            need = sum(sum(p.numel() for p in m.parameters()) for _, m in big) * 0.6
+            if need > free * 0.85:
+                ctx.log("Quantization: in 4-bit the model would take about %.1f GB of the GPU's %.1f GB free, and 4-bit weights cannot be "
+                        "offloaded: 8-bit weights instead (they can take turns on the GPU)." % (need / 1e9, free / 1e9))
+                mode = "w8"
+        except Exception:
+            pass
+    use_ao = _torchao(ctx)
+    if not use_ao:
+        if kind == "cpu":
+            if mode != "dyn8":
+                ctx.log("Quantization: torchao is not available; 8-bit dynamic (PyTorch's own) instead.")
+            mode, use_ao = "dyn8", False
+        else:
+            ctx.log("Quantization: torchao is not available on this worker; the model runs as it is.")
+            return None, 0, 0
+    import warnings
+    warnings.filterwarnings("ignore", message=".*(quantiz|deprecat|tensor.detach).*")
+    done = []
+    for name, m in big:
+        n = sum(p.numel() for p in m.parameters())
+        try:
+            if not use_ao:
+                if any(p.dtype != torch.float32 for p in m.parameters()):
+                    m.float()                                   # torch.ao dynamic quantization takes float32 Linear layers
+                torch.ao.quantization.quantize_dynamic(m, {torch.nn.Linear}, dtype=torch.qint8, inplace=True)
+            else:
+                from torchao.quantization import quantize_
+                if mode == "w4":
+                    try:
+                        _quantize_on_gpu(torch, m, _ao_config("w4"))
+                    except Exception as e:
+                        ctx.log("Quantization: 4-bit is not available here (%s): 8-bit weights for %s." % (str(e).splitlines()[0][:160] if str(e) else type(e).__name__, name))
+                        quantize_(m, _ao_config("w8"))
+                else:
+                    quantize_(m, _ao_config(mode))
+            done.append("%s %.2fB" % (name, n / 1e9))
+        except Exception as e:
+            ctx.log("Quantization: %s stays as it is (%s: %s)." % (name, type(e).__name__, str(e).splitlines()[0][:200] if str(e) else ""))
+    after = sum(module_bytes(m) for _, m in big)
+    if not done:
+        return None, before, before
+    ctx.log("Quantization: %s on %s: %.2f GB -> %.2f GB." % (QUANT_NAMES[mode], ", ".join(done), before / 1e9, after / 1e9))
+    return mode, before, after
+'''
+exec(compile(QUANT_SRC, "quantization", "exec"), globals())   # quant_mode() and the rest, here too
+
+
+TSR_RUNNER = r'''
+import runpy, sys, torch
+mode, script = sys.argv[1], sys.argv[2]
+sys.argv = [script] + sys.argv[3:]
+sys.path.insert(0, os.path.dirname(script))
+from tsr.system import TSR
+_orig = TSR.from_pretrained
+class _Log:
+    @staticmethod
+    def log(t):
+        print("ESASIM quant " + t, flush=True)
+def _quantized(*a, **k):
+    m = _orig(*a, **k)
+    quantize_parts(_Log, torch, [("image encoder", getattr(m, "image_tokenizer", None)), ("backbone", getattr(m, "backbone", None))],
+                   mode, "nvidia" if torch.cuda.is_available() else "cpu")
+    return m
+TSR.from_pretrained = _quantized
+runpy.run_path(script, run_name="__main__")
+'''
+
+
 HY_RUNNER = r'''
 import json, os, sys, time
 cfg = json.load(open(sys.argv[1], encoding="utf-8"))
@@ -576,6 +804,12 @@ if cfg.get("flashvdm"):
         pipe.enable_flashvdm()
     except Exception as e:
         print("ESASIM note FlashVDM unavailable:", e, flush=True)
+if cfg.get("quant"):
+    class _Log:
+        @staticmethod
+        def log(t):
+            print("ESASIM quant " + t, flush=True)
+    quantize_parts(_Log, torch, [("shape model", getattr(pipe, "model", None)), ("image encoder", getattr(pipe, "conditioner", None))], cfg["quant"], "nvidia")
 rembg = BackgroundRemover()
 def prep(path):
     im = Image.open(path)
@@ -608,11 +842,11 @@ def run_hunyuan(ctx, env, spec, objects, q, variants, seed0, out_root, update):
     vram = __import__("torch").cuda.get_device_properties(0).total_memory / 1e9
     cfg = {"repo": str(repo), "model": spec["repo"], "subfolder": spec["turbo"] if q["turbo"] else spec["sub"], "flashvdm": q["turbo"],
            "multiview": spec["views"] > 1, "steps": q["steps"], "octree": q["octree"], "faces": q["faces"],
-           "chunks": 20000 if vram >= 10 else 8000, "jobs": jobs}
+           "chunks": 20000 if vram >= 10 else 8000, "jobs": jobs, "quant": q.get("quant")}
     cfg_path = out_root / "hy3d_jobs.json"
     cfg_path.write_text(json.dumps(cfg), encoding="utf-8")
     script = out_root / "hy3d_run.py"
-    script.write_text(HY_RUNNER, encoding="utf-8")
+    script.write_text(QUANT_SRC + HY_RUNNER, encoding="utf-8")
     update("loading", "Loading %s (the first time downloads it from Hugging Face, a few GB)…" % spec["repo"], 12)
     times, state = {}, {"done": 0}
 
