@@ -1,5 +1,5 @@
 // ── EsaSim block ──────────────────────────────────────────────────────
-// Your meshes: see, download, delete (ws-your-meshes-see-download-delete) · version 1 · view, JavaScript: function render(ctx)
+// Your meshes: see, download, delete (ws-your-meshes-see-download-delete) · version 2 · view, JavaScript: function render(ctx)
 // Every mesh the runs made, kept across runs: a shaded preview, its size, downloads in each format, a large view, trash with Undo
 // Workspace: Gianluca De Novi's workspace · Author: Gianluca De Novi
 // Saved: 2026-11-30
@@ -156,6 +156,7 @@ function render(ctx) {
     host.innerHTML = '';
     EXTS.forEach(function (e) {
       var f = it.files[e]; if (!f) return;
+      if (it.row && it.row.files && String(it.row.files).split(';').indexOf(it.stem + '.' + e) < 0) return;   // made for the 3D view only
       var b = document.createElement('button'); b.type = 'button'; b.className = 'mg-dl' + (e === 'glb' ? ' glb' : ''); b.innerHTML = I.dl + e.toUpperCase(); b.title = 'Download ' + f.name;
       b.onclick = function (ev) { ev.stopPropagation(); save(f, e, b); };
       host.appendChild(b);
@@ -181,7 +182,7 @@ function render(ctx) {
     c.querySelector('.mg-num').textContent = '#' + it.n;
     c.querySelector('.mg-title b').textContent = it.stem;
     c.querySelector('.mg-meta').textContent = meta(it) || (it.run !== 'files' ? 'Run #' + it.run : '');
-    var have = EXTS.filter(function (e) { return it.files[e]; }).join(',');
+    var have = EXTS.filter(function (e) { return it.files[e]; }).join(',') + '|' + ((it.row && it.row.files) || '');
     if (c.__dls !== have) { c.__dls = have; dlButtons(it, c.querySelector('.mg-dls')); }
     var nw = c.querySelector('.mg-new');
     if (it.fresh && it.run === runId() && !nw) { nw = document.createElement('span'); nw.className = 'mg-new'; nw.textContent = 'NEW'; c.appendChild(nw); }

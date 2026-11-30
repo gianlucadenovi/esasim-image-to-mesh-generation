@@ -1,5 +1,5 @@
 # ── EsaSim block ──────────────────────────────────────────────────────
-# Image to mesh generator (ws-image-to-mesh-generator) · version 20 · worker block, Python: def run(ctx)
+# Image to mesh generator (ws-image-to-mesh-generator) · version 21 · worker block, Python: def run(ctx)
 # Photos to 3D meshes on an NVIDIA GPU: TripoSR (coloured), TripoSG (sharp shape, MIT), Hunyuan3D-2 mini / Hunyuan3D-2 (detailed shape) or Hunyuan3D-2 multi-view (front/left/back/right fused); GLB/OBJ/S
 # Workspace: Gianluca De Novi's workspace · Author: Gianluca De Novi
 # Saved: 2026-11-30
@@ -292,9 +292,8 @@ def generate(ctx, p, update):
     q = QUALITY.get(quality, QUALITY["balanced"])
     variants = max(1, min(4, int(p.get("candidates") or 1))) if spec["kind"] in ("hunyuan", "triposg_sg") else 1
     seed0 = int(p.get("seed") or 1234)
-    formats = [x for x in (s.strip().lower() for s in str(p.get("formats") or "glb,obj,stl,ply").split(",")) if x in ("glb", "obj", "stl", "ply")] or ["glb"]
-    if "glb" not in formats:
-        formats.insert(0, "glb")
+    wanted = [x for x in (s.strip().lower() for s in str(p.get("formats") or "glb,obj,stl,ply").split(",")) if x in ("glb", "obj", "stl", "ply")] or ["glb"]
+    formats = (["glb"] if "glb" not in wanted else []) + wanted          # GLB always made: the 3D view shows it; offered only if wanted
 
     update("preparing", "Collecting the pictures…", 2)
     pics = receive_upload(ctx, p, update) if p.get("launch") else []
@@ -389,7 +388,8 @@ def generate(ctx, p, update):
                 satin_copy(mesh).export(target, file_type="glb", include_normals=True)
             else:
                 mesh.export(target, file_type=fmt)
-            files.append(stem + "." + fmt)
+            if fmt in wanted:
+                files.append(stem + "." + fmt)
         render_preview(mesh, ctx.output("previews", stem + "_preview.png"))
         row = {"object": stem, "model": choice, "views": ",".join(sorted(obj["views"])), "pictures": ";".join(v["name"] for v in obj["views"].values()),
                "variation": var + 1, "vertices": len(mesh.vertices), "faces": len(mesh.faces), "watertight": bool(mesh.is_watertight),
@@ -397,7 +397,7 @@ def generate(ctx, p, update):
                "height_units": round(float(mesh.extents[1]), 3), "seconds": round(secs, 1), "files": ";".join(files), "preview": stem + "_preview.png"}
         rows.append(row)
         ctx.telemetry("mesh_done", {"object": stem, "vertices": row["vertices"], "faces": row["faces"]})
-        update("exported", "%s: %d vertices, %d faces, exported as %s." % (stem, row["vertices"], row["faces"], ", ".join(f.upper() for f in formats)),
+        update("exported", "%s: %d vertices, %d faces, exported as %s." % (stem, row["vertices"], row["faces"], ", ".join(f.upper() for f in wanted)),
                90 + 9 * (k + 1) / len(raw))
     with open(ctx.output("table", "models.csv"), "w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=list(rows[0]))

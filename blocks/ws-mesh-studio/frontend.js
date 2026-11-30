@@ -1,5 +1,5 @@
 // ── EsaSim block ──────────────────────────────────────────────────────
-// Mesh Studio (ws-mesh-studio) · version 2 · view, JavaScript: function render(ctx)
+// Mesh Studio (ws-mesh-studio) · version 3 · view, JavaScript: function render(ctx)
 // Photos to 3D meshes in three steps (pictures, model and quality, files), a gear for quantization and seed, a run screen with rings around the logo
 // Workspace: Gianluca De Novi's workspace · Author: Gianluca De Novi
 // Saved: 2026-11-30
@@ -51,7 +51,6 @@ function render(ctx) {
   if (!BY[st.model]) st.model = MODELS[0].id;
   if (!QV[st.quant]) st.quant = 'original';
   if (!Array.isArray(st.formats) || !st.formats.length) st.formats = ['glb'];
-  if (st.formats.indexOf('glb') < 0) st.formats.unshift('glb');
   var sources = Array.isArray(ctx.state && ctx.state.sources) ? ctx.state.sources.filter(function (s) { return s && s.data; }) : [];
   var session = (ctx.state && ctx.state.session) || '', manifest = (ctx.state && ctx.state.manifest) || null;
   var page = (ctx.state && ctx.state.page) || 1, gear = false, busy = false, lastRun = (ctx.state && ctx.state.lastRun) || null;
@@ -119,7 +118,7 @@ function render(ctx) {
     + '.ms-models{display:grid;grid-template-columns:1fr;gap:7px}.ms-m.on b{color:#1d4ed8}.ms.dk .ms-m.on b{color:#93c5fd}'
     + '.ms-chips{display:flex;flex-wrap:wrap;gap:7px}'
     + '.ms-chip{font:600 12.5px ' + FONT + ';border:1px solid #d5dded;background:#fff;color:#0f1b33;border-radius:999px;padding:6px 13px;cursor:pointer}'
-    + '.ms-chip small{font-weight:500;color:#6b7a94;margin-left:5px}.ms-chip.on{background:' + ACC + ';border-color:transparent;color:#fff}.ms-chip.on small{color:rgba(255,255,255,.85)}.ms-chip:disabled{cursor:default}'
+    + '.ms-chip small{font-weight:500;color:#6b7a94;margin-left:5px}.ms-chip.on{background:' + ACC + ';border-color:transparent;color:#fff}.ms-chip.on small{color:#fff;opacity:.92}.ms-chip:disabled{cursor:default}'
     + '.ms-row{display:flex;flex-wrap:wrap;gap:16px 22px;align-items:flex-start}'
     + '.ms-f{display:flex;flex-direction:column;gap:6px}.ms-f>span{font-size:11.5px;font-weight:700;color:#52627e}'
     + '.ms input[type=number]{padding:8px 10px;border-radius:10px;border:1px solid #d5dded;background:#fff;color:#0f1b33;font:inherit}'
@@ -148,7 +147,7 @@ function render(ctx) {
     + '.ms.dk .ms-drop{border-color:rgba(120,170,240,.4);color:var(--ink-2,#b9b6c8)}.ms.dk .ms-drop b{color:var(--ink,#e7e5ef)}.ms.dk .ms-drop:hover,.ms.dk .ms-drop.over{background:rgba(56,140,248,.12);border-color:#60a5fa}'
     + '.ms.dk .ms-pic,.ms.dk .ms-m,.ms.dk .ms-chip,.ms.dk input[type=number],.ms.dk .ms-pic select,.ms.dk .ms-pic input{background:var(--panel-2,#252632);border-color:var(--line,#2e2f3a);color:var(--ink,#e7e5ef)}'
     + '.ms.dk .ms-pic img{background:#0d1424}.ms.dk .ms-pic .cap{color:var(--ink-2,#b9b6c8)}'
-    + '.ms.dk .ms-m.on{background:rgba(37,99,235,.22);border-color:#60a5fa}.ms.dk .ms-chip.on{background:' + ACC + ';border-color:transparent;color:#fff}'
+    + '.ms.dk .ms-m.on{background:rgba(37,99,235,.22);border-color:#60a5fa}.ms.dk .ms-chip.on{background:' + ACC + ';border-color:transparent;color:#fff}.ms.dk .ms-chip.on small{color:#fff;opacity:.92}'
     + '.ms.dk .ms-seg{background:var(--panel-2,#252632)}.ms.dk .ms-seg button{color:var(--ink-2,#b9b6c8)}.ms.dk .ms-seg button.on{background:' + ACC + ';color:#fff;box-shadow:0 2px 10px rgba(0,0,0,.4)}.ms.dk .ms-seg button.on small{color:rgba(255,255,255,.85)}'
     + '.ms.dk .ms-tag{background:rgba(56,140,248,.22);color:#bfdbfe}.ms.dk .ms-ev,.ms.dk .ms-tog{color:var(--ink-2,#b9b6c8)}.ms.dk .ms-read{background:var(--panel-2,#252632);color:var(--ink-2,#b9b6c8)}.ms.dk .ms-read b{color:#93c5fd}'
     + '.ms.dk .ms-dh{border-bottom-color:var(--line,#2e2f3a)}.ms.dk .ms-msg{background:var(--panel,#1d1e26);color:#ff9fb0}.ms.dk .ms-prog{background:rgba(255,255,255,.12)}.ms.dk [data-o="pct"]{color:var(--ink,#e7e5ef)!important}'
@@ -174,7 +173,7 @@ function render(ctx) {
     + '<div class="ms-nav"><button class="ms-back" data-back="1">' + BACK + 'Back</button><button class="ms-next" data-o="go2">Next' + ARROW + '</button></div></div></section>'
     // step 3
     + '<section class="ms-page" data-p="3"><div class="ms-hero"><div class="ms-kicker">Step 3 &middot; the files</div><h1 class="ms-q">Which files do you need?</h1>'
-    + '<div class="ms-qs">Every mesh comes as GLB, with a shaded preview; add the formats your other programs open.</div></div>'
+    + '<div class="ms-qs">Pick the formats your programs open. Every mesh also gets a shaded preview and shows in the 3D view.</div></div>'
     + '<div class="ms-bottom"><div class="ms-glass ms-card"><div class="ms-lab"><span>Formats</span></div><div class="ms-chips" data-o="formats"></div>'
     + '<div class="ms-read" data-o="plan"></div></div>'
     + '<div class="ms-msg" data-o="msg" style="display:none"></div>'
@@ -378,10 +377,12 @@ function render(ctx) {
 
   // ---------- step 3: the files
   function drawFiles() {
-    o('formats').innerHTML = FORMATS.map(function (f) { return '<button type="button" class="ms-chip' + (st.formats.indexOf(f[0]) >= 0 ? ' on' : '') + '" data-f="' + f[0] + '"' + (f[0] === 'glb' ? ' disabled title="Always made: the 3D view and the previews use it"' : '') + '>' + f[1] + '<small>' + esc(f[2]) + '</small></button>'; }).join('');
+    o('formats').innerHTML = FORMATS.map(function (f) { return '<button type="button" class="ms-chip' + (st.formats.indexOf(f[0]) >= 0 ? ' on' : '') + '" data-f="' + f[0] + '"' + ' title="' + (st.formats.indexOf(f[0]) >= 0 ? 'Click to leave it out' : 'Click to add it') + '">' + f[1] + '<small>' + esc(f[2]) + '</small></button>'; }).join('');
     all('[data-f]').forEach(function (b) { b.onclick = function () {
-      var k = b.getAttribute('data-f'); if (k === 'glb') return;
-      var i = st.formats.indexOf(k); if (i >= 0) st.formats.splice(i, 1); else st.formats.push(k);
+      var k = b.getAttribute('data-f');
+      var i = st.formats.indexOf(k);
+      if (i >= 0) { if (st.formats.length === 1) { say('Keep at least one format.'); return; } st.formats.splice(i, 1); } else st.formats.push(k);
+      say('');
       st.formats = FORMATS.map(function (f) { return f[0]; }).filter(function (f) { return st.formats.indexOf(f) >= 0; });
       persist(); drawFiles();
     }; });
