@@ -1,5 +1,5 @@
 // ── EsaSim block ──────────────────────────────────────────────────────
-// Mesh Studio (ws-mesh-studio) · version 1 · view, JavaScript: function render(ctx)
+// Mesh Studio (ws-mesh-studio) · version 2 · view, JavaScript: function render(ctx)
 // Photos to 3D meshes in three steps (pictures, model and quality, files), a gear for quantization and seed, a run screen with rings around the logo
 // Workspace: Gianluca De Novi's workspace · Author: Gianluca De Novi
 // Saved: 2026-11-30
@@ -12,9 +12,9 @@
 // ── end of EsaSim block header ────────────────────────────────────────
 
 /* Mesh Studio: photos to 3D meshes in three steps, on a blue spotlight. 1 the pictures (one object, or one object seen
- * from several sides), 2 the model and the quality, 3 the files to make, then Generate: the pictures travel inside the
+ * from several sides), 2 the quality and variations, 3 the files to make, then Generate: the pictures travel inside the
  * run's own settings (packed ahead, so the click starts the run at once; the older live transfer stays as a fallback).
- * A gear opens the quantization, the seed and the transfer; a run screen follows the run with wavy rings around the logo.
+ * A gear opens the model, its quantization, the seed and the transfer; a run screen follows the run with wavy rings around the logo.
  * The meshes themselves are in 2 - Your meshes. Only ASCII in this file: special characters are entities or fromCharCode. */
 function render(ctx) {
   var GEN = ctx.params.gen_node || 'generator';
@@ -25,9 +25,11 @@ function render(ctx) {
 
   // ---------- catalogues
   var MODELS = [
-    { id: 'Hunyuan3D-2 mini', name: 'Hunyuan3D-2 mini', size: '0.6B', tag: 'Best shape from one photo', note: 'Detailed geometry, grey (no colour). Several pictures make several separate meshes.', hw: 'GPU 6 GB', lic: 'Tencent Hunyuan Community (not EU, UK, South Korea)', fmt: 'FP16', bytes: 2, parts: [[0.6, 0.95], [0.3, 0.97]], rest: 0.1, multi: false, vars: true },
-    { id: 'TripoSR', name: 'TripoSR', size: '0.4B', tag: 'Fast, with colour', note: 'A coloured mesh in seconds; softer geometry. Several pictures make several separate meshes.', hw: 'GPU 4 GB', lic: 'MIT', fmt: 'FP32', bytes: 4, parts: [[0.33, 0.92], [0.09, 0.97]], rest: 0, multi: false, vars: false },
-    { id: 'Hunyuan3D-2 multi-view', name: 'Hunyuan3D-2 multi-view', size: '1.1B', tag: 'One object, up to 4 sides', note: 'Pictures from the front, left, back and right fused into ONE mesh.', hw: 'GPU 8 GB', lic: 'Tencent Hunyuan Community (not EU, UK, South Korea)', fmt: 'FP16', bytes: 2, parts: [[1.1, 0.95], [0.3, 0.97]], rest: 0.1, multi: true, vars: true }
+    { id: 'Hunyuan3D-2 mini', name: 'Hunyuan3D-2 mini', size: '0.6B', tag: 'Detailed shape, light', note: 'Fine geometry from one photo, no colour. Several pictures make several separate meshes.', hw: 'GPU 6 GB', lic: 'Tencent Hunyuan Community (not EU, UK, South Korea)', fmt: 'FP16', bytes: 2, parts: [[0.6, 0.95], [0.3, 0.97]], rest: 0.1, multi: false, vars: true, ql: ['turbo 5 steps', '30 steps', '50 steps, finer'], qn: 'small' },
+    { id: 'Hunyuan3D-2', name: 'Hunyuan3D-2', size: '1.1B', tag: 'Finest Hunyuan shape', note: 'The full Hunyuan3D-2 shape model: more detail than mini, a little slower. No colour.', hw: 'GPU 8 GB', lic: 'Tencent Hunyuan Community (not EU, UK, South Korea)', fmt: 'FP16', bytes: 2, parts: [[1.1, 0.95], [0.3, 0.97]], rest: 0.1, multi: false, vars: true, ql: ['turbo 5 steps', '30 steps', '50 steps, finer'], qn: 'fits' },
+    { id: 'TripoSG', name: 'TripoSG', size: '1.5B', tag: 'Sharp shape, MIT licence', note: 'VAST AI\'s shape model: crisp edges and thin parts, usable everywhere. No colour. A 7.9 GB download (FP32), run in FP16.', hw: 'GPU 8 GB', lic: 'MIT', fmt: 'FP16', bytes: 2, parts: [[1.5, 0.95], [0.3, 0.97]], rest: 0.2, multi: false, vars: true, ql: ['25 steps', '50 steps', '50 steps, finer grid'], qn: 'tight' },
+    { id: 'TripoSR', name: 'TripoSR', size: '0.4B', tag: 'Fast, with colour', note: 'A coloured mesh in seconds; softer geometry. Several pictures make several separate meshes.', hw: 'GPU 4 GB', lic: 'MIT', fmt: 'FP32', bytes: 4, parts: [[0.33, 0.92], [0.09, 0.97]], rest: 0, multi: false, vars: false, ql: ['surface 192', 'surface 256', 'surface 320'], qn: 'small' },
+    { id: 'Hunyuan3D-2 multi-view', name: 'Hunyuan3D-2 multi-view', size: '1.1B', tag: 'One object, up to 4 sides', note: 'Pictures from the front, left, back and right fused into ONE mesh.', hw: 'GPU 8 GB', lic: 'Tencent Hunyuan Community (not EU, UK, South Korea)', fmt: 'FP16', bytes: 2, parts: [[1.1, 0.95], [0.3, 0.97]], rest: 0.1, multi: true, vars: true, ql: ['turbo 5 steps', '30 steps', '50 steps, finer'], qn: 'fits' }
   ];
   var BY = {}; MODELS.forEach(function (m) { BY[m.id] = m; });
   var QUALITY = [['fast', 'Fast', 'turbo 5 steps', 'surface 192'], ['balanced', 'Balanced', '30 steps', 'surface 256'], ['high', 'High', '50 steps, finer', 'surface 320']];
@@ -114,7 +116,7 @@ function render(ctx) {
     + '.ms-seg button:disabled{opacity:.4;cursor:default}'
     + '.ms-m{display:flex;flex-direction:column;gap:2px;text-align:left;border:1.5px solid #d5dded;background:#fff;border-radius:12px;padding:10px 12px;cursor:pointer;font:inherit;color:#0f1b33}'
     + '.ms-m b{font-size:14px}.ms-m span{font-size:12px;color:#52627e}.ms-m.on{border-color:#2563eb;background:linear-gradient(135deg,#e8f4ff,#eef2ff)}'
-    + '.ms-models{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}'
+    + '.ms-models{display:grid;grid-template-columns:1fr;gap:7px}.ms-m.on b{color:#1d4ed8}.ms.dk .ms-m.on b{color:#93c5fd}'
     + '.ms-chips{display:flex;flex-wrap:wrap;gap:7px}'
     + '.ms-chip{font:600 12.5px ' + FONT + ';border:1px solid #d5dded;background:#fff;color:#0f1b33;border-radius:999px;padding:6px 13px;cursor:pointer}'
     + '.ms-chip small{font-weight:500;color:#6b7a94;margin-left:5px}.ms-chip.on{background:' + ACC + ';border-color:transparent;color:#fff}.ms-chip.on small{color:rgba(255,255,255,.85)}.ms-chip:disabled{cursor:default}'
@@ -164,9 +166,9 @@ function render(ctx) {
     + '<div class="ms-pics" data-o="pics"></div><div class="ms-hint" data-o="count"></div></div>'
     + '<div class="ms-nav"><button class="ms-back" data-o="clear">Remove all</button><button class="ms-next" data-o="go1">Next' + ARROW + '</button></div></div></section>'
     // step 2
-    + '<section class="ms-page" data-p="2"><div class="ms-hero"><div class="ms-kicker">Step 2 &middot; the model</div><h1 class="ms-q">How should it be built?</h1>'
+    + '<section class="ms-page" data-p="2"><div class="ms-hero"><div class="ms-kicker">Step 2 &middot; the shape</div><h1 class="ms-q">How detailed?</h1>'
     + '<div class="ms-qs" data-o="advice"></div></div>'
-    + '<div class="ms-bottom"><div class="ms-glass ms-card"><div class="ms-lab"><span>Model</span></div><div class="ms-models" data-o="models"></div>'
+    + '<div class="ms-bottom"><div class="ms-glass ms-card"><div class="ms-lab"><span>Model</span><button type="button" class="ms-chip" data-o="pickm" title="Choose the model and its quantization">Change' + ELL + '</button></div><div class="ms-read" data-o="mline"></div>'
     + '<div class="ms-row"><div class="ms-f"><span>Quality</span><div class="ms-seg ev" style="--n:3" data-o="quality"></div></div>'
     + '<div class="ms-f" data-o="varbox"><span>Variations per object</span><div class="ms-seg" data-o="vars"></div></div></div></div>'
     + '<div class="ms-nav"><button class="ms-back" data-back="1">' + BACK + 'Back</button><button class="ms-next" data-o="go2">Next' + ARROW + '</button></div></div></section>'
@@ -190,6 +192,7 @@ function render(ctx) {
     + '<span class="ms-hint-w" style="align-self:flex-start">See, turn and download the meshes in <b>2 &middot; Your meshes</b> and the 3D view.</span></div></section>'
     // settings drawer
     + '<div class="ms-veil" data-o="veil"></div><aside class="ms-drawer" data-o="drawer"><div class="ms-dh">' + GEAR + 'Settings</div><div class="ms-db">'
+    + '<div class="ms-f"><span>Model</span><div class="ms-models" data-o="models"></div></div>'
     + '<div class="ms-f"><span>Quantization</span><div class="ms-seg ev" style="--n:3" data-o="quant"></div><div class="ms-read" data-o="qinfo"></div></div>'
     + '<div class="ms-f"><span>Seed</span><input type="number" min="0" max="2147483647" step="1" data-o="seed" style="width:160px"><div class="ms-hint">The same seed and pictures give the same mesh; New variations moves on to the next seeds.</div></div>'
     + '<div class="ms-f"><span>Transfer</span><label class="ms-tog"><input type="checkbox" data-o="live"> Send the pictures live instead (full size, needs the view open)</label>'
@@ -229,9 +232,15 @@ function render(ctx) {
   }
   function drawGear() {
     var m = BY[st.model];
-    seg(o('quant'), QUANTS.map(function (q) { return [q[0], q[1], (q[0] === 'original' ? '' : U(8776) + ' ') + gbs(qsize(m, q[0]))]; }), st.quant, function (v) { st.quant = v; persist(); drawGear(); header(); });
+    o('models').innerHTML = MODELS.map(function (x) {
+      return '<button type="button" class="ms-m' + (x.id === st.model ? ' on' : '') + '" data-m="' + esc(x.id) + '"><b>' + esc(x.name + ' ' + DOT + ' ' + x.size) + '</b><span><b>' + esc(x.tag) + '.</b> ' + esc(x.note) + '</span><span>'
+        + esc([x.fmt + ' ' + gbs(qsize(x, 'original')), x.hw, x.lic].join(' ' + DOT + ' ')) + '</span></button>';
+    }).join('');
+    all('[data-m]').forEach(function (b) { b.onclick = function () { st.model = b.getAttribute('data-m'); autoViews(); persist(); drawGear(); header(); if (page === 2) drawModel(); if (page === 3) drawFiles(); if (page === 1) paintPics(); }; });
+    seg(o('quant'), QUANTS.map(function (q) { return [q[0], q[1], (q[0] === 'original' ? '' : U(8776) + ' ') + gbs(qsize(m, q[0]))]; }), st.quant, function (v) { st.quant = v; persist(); drawGear(); header(); if (page === 2) drawModel(); });
     o('qinfo').innerHTML = '<b>' + esc(m.name) + '</b> is stored and runs in <b>' + m.fmt + '</b>: ' + gbs(qsize(m, 'original')) + ' of weights; 8-bit makes that about ' + gbs(qsize(m, 'w8'))
-      + '. It is small: keep Original unless the GPU is short of memory (shapes change a little; 4-bit is not offered for these models).';
+      + '. ' + ({ small: 'It is small: keep Original unless the GPU is short of memory.', fits: 'It fits an 8 GB GPU as it is: keep Original, or 8-bit if other work shares the GPU.',
+        tight: 'On an 8 GB GPU it is close to the limit: 8-bit weights leave room to spare.' })[m.qn || 'small'] + ' Shapes change a little when quantized; 4-bit is not offered for these models.';
     o('seed').value = st.seed;
     o('live').checked = !st.compact;
   }
@@ -353,19 +362,15 @@ function render(ctx) {
 
   // ---------- step 2: the model
   function drawModel() {
-    o('models').innerHTML = MODELS.map(function (m) {
-      return '<button type="button" class="ms-m' + (m.id === st.model ? ' on' : '') + '" data-m="' + esc(m.id) + '"><b>' + esc(m.name + ' ' + DOT + ' ' + m.size) + '</b><span><b>' + esc(m.tag) + '.</b> ' + esc(m.note) + '</span><span>'
-        + esc([m.fmt + ' ' + gbs(qsize(m, 'original')), m.hw, m.lic].join(' ' + DOT + ' ')) + '</span></button>';
-    }).join('');
-    all('[data-m]').forEach(function (b) { b.onclick = function () { st.model = b.getAttribute('data-m'); autoViews(); persist(); drawModel(); header(); }; });
-    var tsr = st.model === 'TripoSR';
-    seg(o('quality'), QUALITY.map(function (q) { return [q[0], q[1], tsr ? q[3] : q[2]]; }), st.quality, function (v) { st.quality = v; persist(); drawModel(); header(); });
+    var mm = BY[st.model];
+    o('mline').innerHTML = '<b>' + esc(mm.name + ' ' + DOT + ' ' + mm.size) + '</b> ' + DOT + ' ' + esc(mm.tag) + (st.quant !== 'original' ? ' ' + DOT + ' ' + esc(QUANTS.filter(function (q) { return q[0] === st.quant; })[0][1]) : '');
+    seg(o('quality'), QUALITY.map(function (q, i) { return [q[0], q[1], mm.ql[i]]; }), st.quality, function (v) { st.quality = v; persist(); drawModel(); header(); });
     o('varbox').style.display = BY[st.model].vars ? '' : 'none';
     seg(o('vars'), [1, 2, 3, 4].map(function (k) { return [k, String(k)]; }), st.candidates, function (v) { st.candidates = v; persist(); drawModel(); });
     var n = sources.length, ad;
     if (multi()) ad = 'One mesh per object, fused from its pictures: check each picture\'s side in step 1.';
     else if (n > 1) ad = 'Each picture becomes its own mesh. For ONE mesh of an object seen from several sides, choose Hunyuan3D-2 multi-view.';
-    else ad = 'Hunyuan3D-2 makes the finest shape (grey); TripoSR adds the colours in seconds.';
+    else ad = 'Hunyuan3D-2 and TripoSG make the finest shapes; TripoSR adds the colours in seconds. The gear has the models and their quantization.';
     o('advice').textContent = ad;
     o('go2').disabled = !!problems();
   }
@@ -507,7 +512,8 @@ function render(ctx) {
     var base = lastRun && lastRun.seed != null ? lastRun.seed : st.seed;
     st.seed = base + Math.max(1, BY[st.model].vars ? st.candidates : 1); persist(); start(st.seed);
   };
-  o('remodel').onclick = function () { show(2); };
+  o('remodel').onclick = function () { show(2); setGear(true); };
+  o('pickm').onclick = function () { setGear(true); };
   o('newpics').onclick = function () { sources = []; notice = ''; persist(); show(1); };
   o('badge').onclick = function () { show('run'); };
   ctx.el.addEventListener('keydown', function (e) { if (e.key === 'Escape' && gear) setGear(false); });

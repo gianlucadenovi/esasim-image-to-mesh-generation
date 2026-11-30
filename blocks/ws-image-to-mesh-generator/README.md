@@ -1,14 +1,14 @@
 # Image to mesh generator
 
-Photos to 3D meshes on an NVIDIA GPU: TripoSR (coloured), Hunyuan3D-2 mini (detailed shape) or Hunyuan3D-2 multi-view (front/left/back/right fused); GLB/OBJ/STL/PLY, shaded previews.
+Photos to 3D meshes on an NVIDIA GPU: TripoSR (coloured), TripoSG (sharp shape, MIT), Hunyuan3D-2 mini / Hunyuan3D-2 (detailed shape) or Hunyuan3D-2 multi-view (front/left/back/right fused); GLB/OBJ/S
 
-Start it from the Mesh Studio view. Generate meshes sends the pictures in the run's own settings (compact, up to 1024 px) or live as messages. Or, for a run from the blueprint, give Image links (one per line) or wire pictures to Images and turn on Run without the View. Models: TripoSR (MIT, coloured mesh, seconds), Hunyuan3D-2 mini (detailed shape without colour, about 6 GB of GPU memory), Hunyuan3D-2 multi-view (pictures of one object from the front, left, back and right fused into one shape). Hunyuan3D-2 is under the Tencent Hunyuan Community licence, which does not cover the EU, the UK or South Korea. Quantization: Original by default; 8-bit (dynamic or weights only) about halves the memory of the shape model and image encoder.
+Start it from the Mesh Studio view. Generate meshes sends the pictures in the run's own settings (compact, up to 1024 px) or live as messages. Or, for a run from the blueprint, give Image links (one per line) or wire pictures to Images and turn on Run without the View. Models: TripoSR (MIT, coloured mesh, seconds), TripoSG (VAST AI, MIT, 1.5B: sharp shape without colour, close to 8 GB of GPU memory; 8-bit weights leave room), Hunyuan3D-2 mini (detailed shape without colour, about 6 GB of GPU memory), Hunyuan3D-2 (the full 1.1B shape model, more detail), Hunyuan3D-2 multi-view (pictures of one object from the front, left, back and right fused into one shape). Hunyuan3D-2 is under the Tencent Hunyuan Community licence, which does not cover the EU, the UK or South Korea. Meshes without colours of their own get a grey satin-metal material in the GLB. Quantization: Original by default; 8-bit (dynamic or weights only) about halves the memory of the shape model and image encoder.
 
 An [EsaSim](https://esacode.com/) blueprint block: it runs on a worker, in Python (`backend.py`, `def run(ctx)`).
 
 | | |
 |---|---|
-| Block | `ws-image-to-mesh-generator` · version 18 |
+| Block | `ws-image-to-mesh-generator` · version 20 |
 | Workspace | Gianluca De Novi's workspace |
 | Author | Gianluca De Novi |
 | Runs on | NVIDIA GPU |
@@ -34,9 +34,9 @@ An [EsaSim](https://esacode.com/) blueprint block: it runs on a worker, in Pytho
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `model` Model | select | `"Hunyuan3D-2 mini"` |  |
-| `quality` Quality | select | `"balanced"` | TripoSR: surface resolution 192 / 256 / 320. Hunyuan3D-2: turbo 5 steps / 30 steps / 50 steps at a finer octree |
-| `quant` Quantization | select | `"Original (the model's own precision)"` | Original keeps the model as published (recommended: these models are small, 1 to 3 GB). 8-bit about halves the memory of the shape model and the image encoder; 4-bit is not offered for them and becomes 8-bit. The log gives the size before and after |
-| `candidates` Variations per object (Hunyuan3D-2) | number | `1` |  |
+| `quality` Quality | select | `"balanced"` | TripoSR: surface resolution 192 / 256 / 320. Hunyuan3D-2: turbo 5 steps / 30 steps / 50 steps at a finer octree. TripoSG: 25 steps / 50 steps / 50 steps with more faces |
+| `quant` Quantization | select | `"Original (the model's own precision)"` | Original keeps the model as published (recommended for the small models). 8-bit about halves the memory of the shape model and the image encoder (useful for TripoSG on an 8 GB GPU); 4-bit is not offered for them and becomes 8-bit. The log gives the size before and after |
+| `candidates` Variations per object (Hunyuan3D-2, TripoSG) | number | `1` |  |
 | `seed` Seed | number | `1234` |  |
 | `formats` Mesh formats | text | `"glb,obj,stl,ply"` |  |
 | `image_urls` Image links | textarea | `""` | One picture link per line, for a run from the blueprint |

@@ -1,6 +1,6 @@
 # ── EsaSim block ──────────────────────────────────────────────────────
-# Image to mesh generator (ws-image-to-mesh-generator) · version 18 · worker block, Python: def run(ctx)
-# Photos to 3D meshes on an NVIDIA GPU: TripoSR (coloured), Hunyuan3D-2 mini (detailed shape) or Hunyuan3D-2 multi-view (front/left/back/right fused); GLB/OBJ/STL/PLY, shaded previews.
+# Image to mesh generator (ws-image-to-mesh-generator) · version 20 · worker block, Python: def run(ctx)
+# Photos to 3D meshes on an NVIDIA GPU: TripoSR (coloured), TripoSG (sharp shape, MIT), Hunyuan3D-2 mini / Hunyuan3D-2 (detailed shape) or Hunyuan3D-2 multi-view (front/left/back/right fused); GLB/OBJ/S
 # Workspace: Gianluca De Novi's workspace · Author: Gianluca De Novi
 # Saved: 2026-11-30
 #
@@ -14,10 +14,10 @@
 #   metadata    Files (json)              Run metadata
 #   telemetry   Live telemetry            ctx.telemetry("channel", data) while it runs
 # Settings ctx.params["key"]
-#   model       select    Model = "Hunyuan3D-2 mini" of TripoSR | Hunyuan3D-2 mini | Hunyuan3D-2 multi-view
+#   model       select    Model = "Hunyuan3D-2 mini" of TripoSR | TripoSG | Hunyuan3D-2 mini | Hunyuan3D-2 | Hunyuan3D-2 mult…
 #   quality     select    Quality = "balanced" of fast | balanced | high
 #   quant       select    Quantization = "Original (the model's own precision)" of Original (the model's own precision) | 8-b…
-#   candidates  number    Variations per object (Hunyuan3D-2) = 1
+#   candidates  number    Variations per object (Hunyuan3D-2, TripoSG) = 1
 #   seed        number    Seed = 1234
 #   formats     text      Mesh formats = "glb,obj,stl,ply"
 #   image_urls  textarea  Image links = ""
@@ -83,7 +83,9 @@
 
 Models
   TripoSR (VAST AI, MIT)                 one photo -> coloured mesh, a few seconds
+  TripoSG (VAST AI, MIT, 1.5B)           one photo -> sharp shape (no colour)
   Hunyuan3D-2 mini (Tencent, 0.6B)       one photo -> detailed shape (no colour)
+  Hunyuan3D-2 (Tencent, 1.1B)            one photo -> the finest Hunyuan shape (no colour)
   Hunyuan3D-2 mv (Tencent, 1.1B)         front/left/back/right photos of one object -> one shape
 
 Pictures come from the Mesh Studio view (compactly in the run's own settings, or live in pieces as messages), from
@@ -107,17 +109,20 @@ import urllib.request
 
 MODELS = {
     "TripoSR": {"kind": "triposr", "views": 1},
+    "TripoSG": {"kind": "triposg_sg", "views": 1},
     "Hunyuan3D-2 mini": {"kind": "hunyuan", "views": 1, "repo": "tencent/Hunyuan3D-2mini",
                          "sub": "hunyuan3d-dit-v2-mini", "turbo": "hunyuan3d-dit-v2-mini-turbo"},
+    "Hunyuan3D-2": {"kind": "hunyuan", "views": 1, "repo": "tencent/Hunyuan3D-2",
+                    "sub": "hunyuan3d-dit-v2-0", "turbo": "hunyuan3d-dit-v2-0-turbo"},
     "Hunyuan3D-2 multi-view": {"kind": "hunyuan", "views": 4, "repo": "tencent/Hunyuan3D-2mv",
                                "sub": "hunyuan3d-dit-v2-mv", "turbo": "hunyuan3d-dit-v2-mv-turbo"},
 }
 ALIASES = {"Stable Fast 3D": "Hunyuan3D-2 mini"}            # removed: needs a C++/CUDA build on Windows, gated
 VIEWS = ("front", "left", "back", "right")
-QUALITY = {  # TripoSR marching-cubes resolution; Hunyuan steps, octree resolution, turbo
-    "fast": {"mc": 192, "steps": 5, "octree": 256, "turbo": True, "faces": 40000},
-    "balanced": {"mc": 256, "steps": 30, "octree": 320, "turbo": False, "faces": 80000},
-    "high": {"mc": 320, "steps": 50, "octree": 380, "turbo": False, "faces": 150000},
+QUALITY = {  # TripoSR marching-cubes resolution; Hunyuan steps, octree resolution, turbo; TripoSG steps, octree depth
+    "fast": {"mc": 192, "steps": 5, "octree": 256, "turbo": True, "faces": 40000, "sg_steps": 25, "sg_depth": 8},
+    "balanced": {"mc": 256, "steps": 30, "octree": 320, "turbo": False, "faces": 80000, "sg_steps": 50, "sg_depth": 9},
+    "high": {"mc": 320, "steps": 50, "octree": 380, "turbo": False, "faces": 150000, "sg_steps": 50, "sg_depth": 9},
 }
 CHANNEL = "mesh_upload"
 MAX_SIDE = 1024
@@ -285,7 +290,7 @@ def generate(ctx, p, update):
     spec = MODELS[choice]
     quality = str(p.get("quality") or "balanced")
     q = QUALITY.get(quality, QUALITY["balanced"])
-    variants = max(1, min(4, int(p.get("candidates") or 1))) if spec["kind"] == "hunyuan" else 1
+    variants = max(1, min(4, int(p.get("candidates") or 1))) if spec["kind"] in ("hunyuan", "triposg_sg") else 1
     seed0 = int(p.get("seed") or 1234)
     formats = [x for x in (s.strip().lower() for s in str(p.get("formats") or "glb,obj,stl,ply").split(",")) if x in ("glb", "obj", "stl", "ply")] or ["glb"]
     if "glb" not in formats:
@@ -359,6 +364,8 @@ def generate(ctx, p, update):
     t_all = time.time()
     if spec["kind"] == "triposr":
         raw = run_triposr(ctx, env, objects, q, out_root, update)
+    elif spec["kind"] == "triposg_sg":
+        raw = run_triposg_sg(ctx, env, objects, q, variants, seed0, out_root, update)
     else:
         raw = run_hunyuan(ctx, env, spec, objects, q, variants, seed0, out_root, update)
 
@@ -398,7 +405,7 @@ def generate(ctx, p, update):
         w.writerows(rows)
     ctx.write_json("metadata", "generation.json", {"model": choice, "quality": quality, "settings": q, "variations": variants,
                                                     "seed": seed0, "gpu": gpu, "objects": rows, "total_s": round(time.time() - t_all, 1),
-                                                    "licence": "TripoSR: MIT. Hunyuan3D-2: Tencent Hunyuan Community licence (not for use in the EU, UK or South Korea)."})
+                                                    "licence": "TripoSR and TripoSG: MIT. Hunyuan3D-2: Tencent Hunyuan Community licence (not for use in the EU, UK or South Korea)."})
     update("done", "Finished: %d mesh%s from %d picture%s in %.0f s." % (len(rows), "es" if len(rows) != 1 else "", len(images),
                                                                         "s" if len(images) != 1 else "", time.time() - t_all), 100)
     return {"meshes": len(rows), "model": choice, "gpu": gpu}
@@ -478,6 +485,19 @@ def prepare_env(ctx, spec, update):
             update("installing", "Downloading TripoSR's code…", 9)
             subprocess.run(["git", "clone", "--depth", "1", "https://github.com/VAST-AI-Research/TripoSR.git", str(repo)], check=True, timeout=300)
         patch_triposr(repo)
+    elif spec["kind"] == "triposg_sg":
+        repo = cache / "TripoSG"
+        if not (repo / "triposg").exists():
+            update("installing", "Downloading TripoSG's code…", 9)
+            subprocess.run(["git", "clone", "--depth", "1", "https://github.com/VAST-AI-Research/TripoSG.git", str(repo)], check=True, timeout=300)
+        patch_triposg(repo)
+        extra = cache / "mesh-deps-tsg-v1"
+        if not (extra / ".ready").exists():
+            update("installing", "Installing TripoSG's libraries (once per machine)…", 9)
+            pip(ctx, ["--target", str(extra), "--prefer-binary", "jaxtyping", "typeguard", "scipy"], env, scratch, 900)
+            pip(ctx, ["--target", str(extra), "--no-deps", "peft==0.13.2"], env, scratch, 600)   # peft declares PyTorch: alone
+            (extra / ".ready").write_text("ok")
+        env["PYTHONPATH"] = os.pathsep.join([str(extra), env["PYTHONPATH"]])
     else:
         repo = cache / "Hunyuan3D-2"
         if not (repo / "hy3dgen").exists():
@@ -488,12 +508,24 @@ def prepare_env(ctx, spec, update):
     check = "import skimage.measure, einops, omegaconf, rembg, trimesh, transformers; assert transformers.__version__ == '4.45.0', transformers.__version__"
     if spec["kind"] == "hunyuan":
         check = "import sys; sys.path.insert(0, %r); " % str(repo) + check + "; import pymeshlab, cv2, diffusers; from hy3dgen.shapegen import Hunyuan3DDiTFlowMatchingPipeline"
+    elif spec["kind"] == "triposg_sg":
+        check = "import sys; sys.path.insert(0, %r); " % str(repo) + check + "; import pymeshlab, scipy.ndimage, diffusers; from triposg.pipelines.pipeline_triposg import TripoSGPipeline"
     r = subprocess.run([sys.executable, "-c", check], cwd=str(repo), env=env, capture_output=True, text=True, errors="replace", timeout=300)
     if r.returncode:
         ctx.log("[setup] " + r.stderr[-2500:])
-        raise RuntimeError("The %s environment does not import cleanly (see the log above)." % ("TripoSR" if spec["kind"] == "triposr" else "Hunyuan3D-2"))
+        raise RuntimeError("The %s environment does not import cleanly (see the log above)." % {"triposr": "TripoSR", "triposg_sg": "TripoSG"}.get(spec["kind"], "Hunyuan3D-2"))
     update("ready", "Model code and libraries ready.", 10)
     return env
+
+
+def patch_triposg(repo):
+    """TripoSG imports diso (a CUDA build) for its flash decoder only; the runner uses the hierarchical decoder
+    (scikit-image's marching cubes), so the import becomes optional and nothing needs compiling on Windows."""
+    f = repo / "triposg" / "inference_utils.py"
+    src = f.read_text(encoding="utf-8")
+    old = "from diso import DiffDMC\n"
+    if old in src and "except Exception:\n    DiffDMC = None" not in src:
+        f.write_text(src.replace(old, "try:\n    from diso import DiffDMC\nexcept Exception:\n    DiffDMC = None\n", 1), encoding="utf-8")
 
 
 def patch_triposr(repo):
@@ -858,6 +890,106 @@ def run_hunyuan(ctx, env, spec, objects, q, variants, seed0, out_root, update):
     script = out_root / "hy3d_run.py"
     script.write_text(QUANT_SRC + HY_RUNNER, encoding="utf-8")
     update("loading", "Loading %s (the first time downloads it from Hugging Face, a few GB)…" % spec["repo"], 12)
+    times, state = {}, {"done": 0}
+
+    def on_line(line):
+        if line.startswith("ESASIM done"):
+            _, _, n, secs = line.split()
+            times[int(n)] = float(secs)
+            state["done"] += 1
+            update("generating", "Shape %d of %d done (%.0f s)." % (state["done"], len(jobs), float(secs)), 15 + 75 * state["done"] / len(jobs))
+        elif line.startswith("ESASIM"):
+            update("loading" if "loading" in line else "generating", line[7:][:160], None)
+            if "loading" in line:
+                update("generating", "Generating shape 1 of %d…" % len(jobs), 15)
+        elif "Traceback" in line or "Error" in line:
+            ctx.log("[model] " + line[:400])
+    stream(ctx, [sys.executable, str(script), str(cfg_path)], env, repo, on_line)
+    return [(o, v, out, times.get(i, 0.0)) for i, (o, v, out) in enumerate(index)]
+
+
+# ------------------------------------------------------------------------------------------------ TripoSG
+TSG_RUNNER = r'''
+import json, os, sys, time
+cfg = json.load(open(sys.argv[1], encoding="utf-8"))
+sys.path.insert(0, cfg["repo"])
+import numpy as np
+import torch
+import trimesh
+from PIL import Image
+from huggingface_hub import snapshot_download
+from triposg.pipelines.pipeline_triposg import TripoSGPipeline
+print("ESASIM loading VAST-AI/TripoSG", flush=True)
+weights = snapshot_download(repo_id="VAST-AI/TripoSG", local_dir=cfg["weights"])
+pipe = TripoSGPipeline.from_pretrained(weights).to("cuda", torch.float16)
+if cfg.get("quant"):
+    class _Log:
+        @staticmethod
+        def log(t):
+            print("ESASIM quant " + t, flush=True)
+    quantize_parts(_Log, torch, [("shape model", getattr(pipe, "transformer", None)), ("image encoder", getattr(pipe, "image_encoder_dinov2", None))],
+                   cfg["quant"], "nvidia")
+_session = []
+def cutout(path):
+    im = Image.open(path)
+    if im.mode == "RGBA" and im.getchannel("A").getextrema()[0] < 250:
+        return im                                # already cut out
+    from rembg import remove, new_session
+    if not _session:
+        _session.append(new_session("u2net"))
+    return remove(im.convert("RGB"), session=_session[0])
+def prep(path):
+    """The object on white, centred in a square, filling about 90 percent of it (as TripoSG was trained)."""
+    im = cutout(path).convert("RGBA")
+    box = im.getchannel("A").point(lambda a: 255 if a > 16 else 0).getbbox() or (0, 0, im.width, im.height)
+    im = im.crop(box)
+    side = int(max(im.size) / 0.9) + 2
+    canvas = Image.new("RGBA", (side, side), (255, 255, 255, 255))
+    canvas.alpha_composite(im, ((side - im.width) // 2, (side - im.height) // 2))
+    return canvas.convert("RGB").resize((512, 512), Image.LANCZOS)
+def tidy(mesh, faces):
+    parts = mesh.split(only_watertight=False)
+    if len(parts) > 1:                           # loose floaters: keep the parts with at least 1 percent of the faces
+        big = [p for p in parts if len(p.faces) >= 0.01 * len(mesh.faces)]
+        mesh = trimesh.util.concatenate(big or [max(parts, key=lambda p: len(p.faces))])
+    if len(mesh.faces) > faces:
+        import pymeshlab
+        ms = pymeshlab.MeshSet()
+        ms.add_mesh(pymeshlab.Mesh(vertex_matrix=np.asarray(mesh.vertices, dtype=np.float64), face_matrix=np.asarray(mesh.faces, dtype=np.int32)))
+        ms.meshing_merge_close_vertices()
+        ms.meshing_decimation_quadric_edge_collapse(targetfacenum=int(faces))
+        cm = ms.current_mesh()
+        mesh = trimesh.Trimesh(cm.vertex_matrix(), cm.face_matrix())
+    return mesh
+for n, job in enumerate(cfg["jobs"]):
+    image = prep(job["views"]["front"])
+    t0 = time.time()
+    with torch.no_grad():
+        out = pipe(image=image, generator=torch.Generator(device="cuda").manual_seed(job["seed"]), num_inference_steps=cfg["steps"],
+                   guidance_scale=7.0, use_flash_decoder=False, dense_octree_depth=8, hierarchical_octree_depth=cfg["depth"]).samples[0]
+    mesh = trimesh.Trimesh(np.asarray(out[0], dtype=np.float32), np.ascontiguousarray(out[1]))
+    mesh = tidy(mesh, cfg["faces"])
+    mesh.export(job["out"])
+    print("ESASIM done %d %.1f" % (n, time.time() - t0), flush=True)
+    torch.cuda.empty_cache()
+'''
+
+
+def run_triposg_sg(ctx, env, objects, q, variants, seed0, out_root, update):
+    repo = pathlib.Path(env["ESASIM_REPO"])
+    jobs, index = [], []
+    for o in objects:
+        for v in range(variants):
+            out = out_root / ("%s_%d.glb" % (o["safe"], v))
+            jobs.append({"views": {"front": str(o["views"]["front"]["path"])}, "seed": seed0 + v, "out": str(out)})
+            index.append((o, v, out))
+    cfg = {"repo": str(repo), "weights": str(cache_root() / "triposg-weights"), "steps": q["sg_steps"], "depth": q["sg_depth"],
+           "faces": q["faces"], "jobs": jobs, "quant": q.get("quant")}
+    cfg_path = out_root / "tsg_jobs.json"
+    cfg_path.write_text(json.dumps(cfg), encoding="utf-8")
+    script = out_root / "tsg_run.py"
+    script.write_text(QUANT_SRC + TSG_RUNNER, encoding="utf-8")
+    update("loading", "Loading TripoSG (the first time downloads it from Hugging Face, about 8 GB)…", 12)
     times, state = {}, {"done": 0}
 
     def on_line(line):
