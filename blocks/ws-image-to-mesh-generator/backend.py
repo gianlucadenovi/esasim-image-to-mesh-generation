@@ -1,5 +1,5 @@
 # ── EsaSim block ──────────────────────────────────────────────────────
-# Image to mesh generator (ws-image-to-mesh-generator) · version 17 · worker block, Python: def run(ctx)
+# Image to mesh generator (ws-image-to-mesh-generator) · version 18 · worker block, Python: def run(ctx)
 # Photos to 3D meshes on an NVIDIA GPU: TripoSR (coloured), Hunyuan3D-2 mini (detailed shape) or Hunyuan3D-2 multi-view (front/left/back/right fused); GLB/OBJ/STL/PLY, shaded previews.
 # Workspace: Gianluca De Novi's workspace · Author: Gianluca De Novi
 # Saved: 2026-11-30
@@ -375,9 +375,13 @@ def generate(ctx, p, update):
         mesh.apply_translation([-(lo[0] + hi[0]) / 2, -lo[1], -(lo[2] + hi[2]) / 2])   # centred, standing on y = 0
         stem = obj["safe"] + ("_v%d" % (var + 1) if variants > 1 else "")
         files = []
+        own_look = has_own_look(mesh)                               # its own colours or texture: kept; else grey satin metal
         for fmt in formats:
             target = ctx.output("glb" if fmt == "glb" else "exports", stem + "." + fmt)
-            mesh.export(target, file_type=fmt)
+            if fmt == "glb" and not own_look:
+                satin_copy(mesh).export(target, file_type="glb", include_normals=True)
+            else:
+                mesh.export(target, file_type=fmt)
             files.append(stem + "." + fmt)
         render_preview(mesh, ctx.output("previews", stem + "_preview.png"))
         row = {"object": stem, "model": choice, "views": ",".join(sorted(obj["views"])), "pictures": ";".join(v["name"] for v in obj["views"].values()),
@@ -873,13 +877,45 @@ def run_hunyuan(ctx, env, spec, objects, q, variants, seed0, out_root, update):
 
 
 # ------------------------------------------------------------------------------------------------ preview
+SATIN = {"base": (0.62, 0.64, 0.67), "metallic": 0.85, "roughness": 0.42}
+
+
+def has_own_look(mesh):
+    """True when the mesh brings its own colours or texture (TripoSR vertex colours, a textured GLB)."""
+    vis = getattr(mesh, "visual", None)
+    kind = getattr(vis, "kind", None)
+    if kind == "texture":
+        return True
+    if kind in ("vertex", "face"):
+        try:
+            import numpy as np
+            c = np.asarray(vis.vertex_colors if kind == "vertex" else vis.face_colors)[:, :3].astype(float)
+            return float(c.std(0).max()) > 1.0                       # one flat default colour is not a look of its own
+        except Exception:
+            return True
+    return False
+
+
+def satin_copy(mesh):
+    """The mesh with a grey satin-metal PBR material, for GLB: any glTF viewer shows it as brushed grey metal."""
+    import trimesh
+    m = mesh.copy()
+    r, g, b = SATIN["base"]
+    mat = trimesh.visual.material.PBRMaterial(name="satin_metal", baseColorFactor=[int(r * 255), int(g * 255), int(b * 255), 255],
+                                              metallicFactor=SATIN["metallic"], roughnessFactor=SATIN["roughness"], doubleSided=True)
+    m.visual = trimesh.visual.TextureVisuals(material=mat)
+    return m
+
+
 def render_preview(mesh, path, size=640):
-    """A shaded picture of the mesh from three quarters, drawn with Matplotlib (no OpenGL on a service account)."""
+    """A shaded picture of the mesh from three quarters, drawn with Matplotlib (no OpenGL on a service account).
+    Meshes without colours of their own are drawn as grey satin metal; coloured or textured ones in their colours."""
     import numpy as np
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     from matplotlib.collections import PolyCollection
+    own = has_own_look(mesh)
     v = np.asarray(mesh.vertices, dtype=float)
     f = np.asarray(mesh.faces)
     if len(f) > 250000:                                              # very dense meshes: simplify the picture only
@@ -897,14 +933,47 @@ def render_preview(mesh, path, size=640):
     tri = p[f]
     n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
     n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-12
-    light = np.array([0.35, 0.55, 0.75])
-    light /= np.linalg.norm(light)
-    shade = 0.28 + 0.72 * np.abs(n @ light)
-    base = np.tile([0.70, 0.74, 0.80], (len(f), 1))
-    vc = getattr(mesh.visual, "vertex_colors", None) if getattr(mesh.visual, "kind", None) == "vertex" else None
-    if vc is not None and len(vc) == len(mesh.vertices):
-        base = np.asarray(vc, dtype=float)[f][:, :, :3].mean(1) / 255.0
-    col = np.clip(base * shade[:, None], 0, 1)
+    try:                                                             # smooth: the vertex normals of each face, averaged
+        vn = np.asarray(mesh.vertex_normals, dtype=float) @ ry.T @ rx.T
+        ns = vn[f].mean(1)
+        ns /= np.linalg.norm(ns, axis=1, keepdims=True) + 1e-12
+        ok = (np.sum(ns * n, axis=1) > 0.96)[:, None]                # keep real edges (box corners) sharp
+        ok2 = (np.sum(ns * n, axis=1) < -0.96)[:, None]
+        n = np.where(ok, ns, np.where(ok2, -ns, n))
+    except Exception:
+        pass
+    n *= np.where(n[:, 2:3] < 0, -1.0, 1.0)                         # two-sided: every face turned to the camera (+z)
+    V = np.array([0.0, 0.0, 1.0])
+
+    def unit(x):
+        x = np.asarray(x, dtype=float)
+        return x / np.linalg.norm(x)
+    key, fill, rim = unit([0.45, 0.65, 0.6]), unit([-0.7, 0.15, 0.45]), unit([-0.2, 0.5, -0.85])
+    dk, df = np.clip(n @ key, 0, 1), np.clip(n @ fill, 0, 1)
+    base = None
+    if own:
+        try:
+            vc = mesh.visual.to_color().vertex_colors if mesh.visual.kind == "texture" else (
+                mesh.visual.vertex_colors if mesh.visual.kind == "vertex" else None)
+            if vc is not None and len(vc) == len(mesh.vertices):
+                base = np.asarray(vc, dtype=float)[f][:, :, :3].mean(1) / 255.0
+            elif mesh.visual.kind == "face":
+                base = np.asarray(mesh.visual.face_colors, dtype=float)[:len(f), :3] / 255.0
+        except Exception:
+            base = None
+    if base is not None:                                             # its own colours: soft light, a faint sheen
+        h = unit(key + V)
+        col = base * (0.35 + 0.55 * dk + 0.18 * df)[:, None] + 0.08 * (np.clip(n @ h, 0, 1) ** 20)[:, None]
+    else:                                                            # grey satin metal
+        metal = np.array(SATIN["base"])
+        R = 2 * (n @ V)[:, None] * n - V                             # reflected view ray: a soft studio around the object
+        env = 0.30 + 0.55 * np.clip(0.5 + 0.5 * R[:, 1], 0, 1) ** 1.6 + 0.15 * np.clip(R[:, 0], 0, 1)
+        hk, hf = unit(key + V), unit(fill + V)
+        spec = 0.55 * np.clip(n @ hk, 0, 1) ** 28 + 0.18 * np.clip(n @ hf, 0, 1) ** 16   # broad highlights: satin, not mirror
+        rimv = 0.18 * np.clip(1 - n @ V, 0, 1) ** 3 * np.clip(n @ rim + 0.4, 0, 1)
+        shade = 0.30 + 0.55 * dk + 0.20 * df + 0.30 * env
+        col = metal * shade[:, None] + (spec + rimv)[:, None] * np.array([0.95, 0.97, 1.0])
+    col = np.clip(col, 0, 1)
     order = np.argsort(tri[:, :, 2].mean(1))                        # far to near
     fig = plt.figure(figsize=(size / 100, size / 100), dpi=100)
     ax = fig.add_axes([0, 0, 1, 1])

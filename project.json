@@ -14,14 +14,14 @@
         {
             "name": "1 · Image to mesh studio",
             "file": "blueprints/1-image-to-mesh-studio.json",
-            "published_version": 25,
+            "published_version": 26,
             "nodes": 4
         }
     ],
     "blocks": [
         {
             "id": "ws-image-to-mesh-generator",
-            "version": 17,
+            "version": 18,
             "name": "Image to mesh generator"
         },
         {
