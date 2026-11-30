@@ -1,5 +1,5 @@
 // ── EsaSim block ──────────────────────────────────────────────────────
-// Mesh Studio (ws-mesh-studio) · version 3 · view, JavaScript: function render(ctx)
+// Mesh Studio (ws-mesh-studio) · version 4 · view, JavaScript: function render(ctx)
 // Photos to 3D meshes in three steps (pictures, model and quality, files), a gear for quantization and seed, a run screen with rings around the logo
 // Workspace: Gianluca De Novi's workspace · Author: Gianluca De Novi
 // Saved: 2026-11-30
@@ -462,7 +462,9 @@ function render(ctx) {
       if (done) return; done = true; busy = false;
       var sizeIssue = /20 s|large|long|size|bytes|too big/i.test(why);
       if (sizeIssue && budget() > 8000) { st.size_budget = Math.floor(budget() / 2); packed = null; persist().catch(function () {}); }
-      say('EsaSim did not start the run (' + why + ').' + (sizeIssue ? ' Smaller pictures are being prepared: press Generate again.' : ''));
+      var workerIssue = /worker/i.test(why);
+      say('EsaSim did not start the run (' + why + ').' + (sizeIssue ? ' Smaller pictures are being prepared: press Generate again.' : '')
+        + (workerIssue ? ' These models need a worker with an NVIDIA GPU: tick one in the project\'s Compute tab (release it from another project first if it is taken), then press Generate again.' : ''));
       show(3);
     }
     timers.push(setTimeout(function () { if (!done && !(ctx.run && ctx.run.active)) refused('no answer in 20 s'); }, 20000));

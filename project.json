@@ -14,7 +14,7 @@
         {
             "name": "1 · Image to mesh studio",
             "file": "blueprints/1-image-to-mesh-studio.json",
-            "published_version": 28,
+            "published_version": 29,
             "nodes": 4
         }
     ],
@@ -26,7 +26,7 @@
         },
         {
             "id": "ws-mesh-studio",
-            "version": 3,
+            "version": 4,
             "name": "Mesh Studio"
         },
         {

@@ -160,12 +160,12 @@ An [EsaSim](https://esacode.com/) project of the workspace Gianluca De Novi's wo
 
 ### Blueprints in this repository
 
-- [1 · Image to mesh studio](blueprints/1-image-to-mesh-studio.json) · 4 blocks · version 28
+- [1 · Image to mesh studio](blueprints/1-image-to-mesh-studio.json) · 4 blocks · version 29
 
 ### Workspace blocks it uses
 
 - [Image to mesh generator](blocks/ws-image-to-mesh-generator) · version 21
-- [Mesh Studio](blocks/ws-mesh-studio) · version 3
+- [Mesh Studio](blocks/ws-mesh-studio) · version 4
 - [Your meshes: see, download, delete](blocks/ws-your-meshes-see-download-delete) · version 2
 
 ### Assets
