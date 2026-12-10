@@ -5,8 +5,8 @@
     },
     "name": "1 · Image to mesh studio",
     "description": "Upload images and grouped batches in the View, choose an open image-to-mesh model, generate mesh formats with per-object previews, details, and live progress.",
-    "published_version": 33,
-    "updated": "2026-12-10 20:32:41",
+    "published_version": 34,
+    "updated": "2026-12-10 20:38:38",
     "graph": {
         "nodes": [
             {
@@ -20,8 +20,8 @@
                     "candidates": 1,
                     "seed": 1234,
                     "formats": "glb,obj,stl,ply",
-                    "image_urls": "https://esacode.com/mcp/files/MToxOjc6MTgxNzoxMDExNTk6MTc5NjkzODI5MQ9bd98574e04903c38719a63ef0212032c30df0ec8a752259c0733463b49c3cfc",
-                    "run_without_view": true,
+                    "image_urls": "",
+                    "run_without_view": false,
                     "launch": false,
                     "session": "",
                     "upload_manifest": "",
